@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const tenantController_1 = require("../controllers/tenantController");
+const auth_1 = require("../middleware/auth");
+const router = (0, express_1.Router)();
+router.get('/', auth_1.authenticate, tenantController_1.getAll);
+router.get('/deposits/by-account/:bankAccountId', auth_1.authenticate, tenantController_1.getDepositsByAccount);
+router.get('/:id/ledger', auth_1.authenticate, tenantController_1.getLedger);
+router.get('/:id/deposits', auth_1.authenticate, tenantController_1.getDeposits);
+router.post('/:id/deposits', auth_1.authenticate, tenantController_1.addDeposit);
+router.delete('/:id/deposits/:depositId', auth_1.authenticate, tenantController_1.deleteDeposit);
+router.post('/', auth_1.authenticate, tenantController_1.create);
+router.put('/:id', auth_1.authenticate, tenantController_1.update);
+router.delete('/:id', auth_1.authenticate, tenantController_1.remove);
+exports.default = router;

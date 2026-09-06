@@ -1,0 +1,179 @@
+import { Response } from 'express';
+import { AuthRequest } from '../middleware/auth';
+import { getBranchFilter, getCreateBranchId } from '../utils/branchFilter';
+import prisma from '../lib/prisma';
+
+const getNextNumber = async () => {
+  const last = await prisma.debitNote.findFirst({ orderBy: { id: 'desc' } });
+  const num = last ? parseInt(last.debitNumber.replace('DN-', '')) + 1 : 1;
+  return `DN-${String(num).padStart(5, '0')}`;
+};
+
+export const getAll = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const notes = await prisma.debitNote.findMany({
+      where: { ...getBranchFilter(req) },
+      include: {
+        supplier: { select: { name: true, phone: true } },
+        invoice: { select: { invoiceNumber: true } },
+        items: { include: { item: { select: { name: true, unit: true } } } },
+      },
+      orderBy: { date: 'desc' },
+    });
+    res.json(notes);
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+export const getOne = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const note = await prisma.debitNote.findUnique({
+      where: { id: Number(req.params.id) },
+      include: {
+        supplier: true,
+        invoice: { select: { invoiceNumber: true } },
+        items: { include: { item: { select: { name: true, unit: true, code: true } } } },
+      },
+    });
+    if (!note) { res.status(404).json({ message: 'Not found' }); return; }
+    res.json(note);
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+export const create = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { date, supplierId, invoiceId, items, tax, discount, notes, status, reason } = req.body;
+    const debitNumber = await getNextNumber();
+
+    const subtotal = items.reduce((sum: number, i: any) => sum + Number(i.total), 0);
+    const total = subtotal + Number(tax || 0) - Number(discount || 0);
+
+    const debitNote = await prisma.$transaction(async (tx) => {
+      const dn = await tx.debitNote.create({
+        data: {
+          debitNumber,
+          date: new Date(date),
+          supplierId: Number(supplierId),
+          invoiceId: invoiceId ? Number(invoiceId) : null,
+          status: status || 'Draft',
+          reason: reason || '',
+          subtotal,
+          tax: Number(tax || 0),
+          discount: Number(discount || 0),
+          total,
+          notes,
+          branchId: getCreateBranchId(req),
+          items: {
+            create: items.map((i: any) => ({
+              itemId: Number(i.itemId),
+              description: i.description || '',
+              quantity: Number(i.quantity),
+              unitPrice: Number(i.unitPrice),
+              discount: Number(i.discount || 0),
+              total: Number(i.total),
+            })),
+          },
+        },
+        include: { items: true },
+      });
+
+      // We are returning goods to supplier: DECREMENT stock
+      for (const item of items) {
+        await tx.inventoryItem.update({
+          where: { id: Number(item.itemId) },
+          data: { currentStock: { decrement: Number(item.quantity) } },
+        });
+      }
+      return dn;
+    });
+    res.status(201).json(debitNote);
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+export const update = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { date, supplierId, invoiceId, items, tax, discount, notes, status, reason } = req.body;
+    const id = Number(req.params.id);
+
+    const oldNote = await prisma.debitNote.findUnique({
+      where: { id },
+      include: { items: true },
+    });
+    if (!oldNote) { res.status(404).json({ message: 'Not found' }); return; }
+
+    const subtotal = items.reduce((sum: number, i: any) => sum + Number(i.total), 0);
+    const total = subtotal + Number(tax || 0) - Number(discount || 0);
+
+    const debitNote = await prisma.$transaction(async (tx) => {
+      // Reverse old stock decrement (increment back)
+      for (const oldItem of oldNote.items) {
+        await tx.inventoryItem.update({
+          where: { id: oldItem.itemId },
+          data: { currentStock: { increment: oldItem.quantity } },
+        });
+      }
+
+      // Delete old items
+      await tx.debitNoteItem.deleteMany({ where: { debitNoteId: id } });
+
+      // Update note
+      const dn = await tx.debitNote.update({
+        where: { id },
+        data: {
+          date: new Date(date),
+          supplierId: Number(supplierId),
+          invoiceId: invoiceId ? Number(invoiceId) : null,
+          status: status || 'Draft',
+          reason: reason || '',
+          subtotal,
+          tax: Number(tax || 0),
+          discount: Number(discount || 0),
+          total,
+          notes,
+          items: {
+            create: items.map((i: any) => ({
+              itemId: Number(i.itemId),
+              description: i.description || '',
+              quantity: Number(i.quantity),
+              unitPrice: Number(i.unitPrice),
+              discount: Number(i.discount || 0),
+              total: Number(i.total),
+            })),
+          },
+        },
+        include: { items: true },
+      });
+
+      // Apply new stock decrement
+      for (const item of items) {
+        await tx.inventoryItem.update({
+          where: { id: Number(item.itemId) },
+          data: { currentStock: { decrement: Number(item.quantity) } },
+        });
+      }
+      return dn;
+    });
+    res.json(debitNote);
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+export const remove = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    const note = await prisma.debitNote.findUnique({
+      where: { id }, include: { items: true },
+    });
+    if (!note) { res.status(404).json({ message: 'Not found' }); return; }
+
+    await prisma.$transaction(async (tx) => {
+      // Reverse stock: we had returned goods (decrement), so on delete increment back
+      for (const item of note.items) {
+        await tx.inventoryItem.update({
+          where: { id: item.itemId },
+          data: { currentStock: { increment: item.quantity } },
+        });
+      }
+      await tx.debitNote.delete({ where: { id } });
+    });
+    res.json({ message: 'Deleted' });
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};

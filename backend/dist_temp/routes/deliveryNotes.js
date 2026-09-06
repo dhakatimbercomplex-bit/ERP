@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const deliveryNoteController_1 = require("../controllers/deliveryNoteController");
+const auth_1 = require("../middleware/auth");
+const router = (0, express_1.Router)();
+router.get('/next-number', auth_1.authenticate, deliveryNoteController_1.nextNumber);
+router.get('/pending/:customerId', auth_1.authenticate, deliveryNoteController_1.pendingItems);
+router.get('/orders/:customerId', auth_1.authenticate, deliveryNoteController_1.customerOrders);
+router.get('/', auth_1.authenticate, deliveryNoteController_1.getAll);
+router.get('/:id', auth_1.authenticate, deliveryNoteController_1.getOne);
+router.get('/:id/invoice-data', auth_1.authenticate, deliveryNoteController_1.invoiceData);
+router.post('/:id/invoice', auth_1.authenticate, deliveryNoteController_1.createInvoice);
+router.post('/', auth_1.authenticate, deliveryNoteController_1.create);
+router.put('/:id', auth_1.authenticate, deliveryNoteController_1.update);
+router.delete('/:id', auth_1.authenticate, deliveryNoteController_1.remove);
+exports.default = router;

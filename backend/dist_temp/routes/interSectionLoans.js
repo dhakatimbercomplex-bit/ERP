@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const interSectionLoanController_1 = require("../controllers/interSectionLoanController");
+const auth_1 = require("../middleware/auth");
+const router = (0, express_1.Router)();
+router.get('/', auth_1.authenticate, interSectionLoanController_1.getAll);
+router.post('/', auth_1.authenticate, interSectionLoanController_1.create);
+router.put('/:id', auth_1.authenticate, interSectionLoanController_1.update);
+router.post('/:id/repayments', auth_1.authenticate, interSectionLoanController_1.addRepayment);
+router.delete('/:id/repayments/:repaymentId', auth_1.authenticate, interSectionLoanController_1.deleteRepayment);
+router.delete('/:id', auth_1.authenticate, interSectionLoanController_1.remove);
+exports.default = router;

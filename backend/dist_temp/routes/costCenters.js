@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_1 = require("../middleware/auth");
+const costCenterController_1 = require("../controllers/costCenterController");
+const router = (0, express_1.Router)();
+router.use(auth_1.authenticate);
+router.get('/', costCenterController_1.getAll);
+router.post('/', costCenterController_1.create);
+router.put('/:id', costCenterController_1.update);
+router.delete('/:id', costCenterController_1.remove);
+router.get('/:id/report', costCenterController_1.getReport);
+exports.default = router;

@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const payslipController_1 = require("../controllers/payslipController");
+const auth_1 = require("../middleware/auth");
+const router = (0, express_1.Router)();
+router.get('/attendance-summary', auth_1.authenticate, payslipController_1.getAttendanceSummary);
+router.get('/due-summary', auth_1.authenticate, payslipController_1.getDueSummary);
+router.get('/employee-detail', auth_1.authenticate, payslipController_1.getEmployeeDetail);
+router.get('/', auth_1.authenticate, payslipController_1.getAll);
+router.get('/:id', auth_1.authenticate, payslipController_1.getOne);
+router.post('/', auth_1.authenticate, payslipController_1.create);
+router.post('/generate-bulk', auth_1.authenticate, payslipController_1.generateBulk);
+router.put('/:id', auth_1.authenticate, payslipController_1.update);
+router.delete('/:id', auth_1.authenticate, payslipController_1.remove);
+exports.default = router;

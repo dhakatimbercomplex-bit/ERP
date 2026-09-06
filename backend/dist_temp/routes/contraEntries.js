@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_1 = require("../middleware/auth");
+const contraEntryController_1 = require("../controllers/contraEntryController");
+const router = (0, express_1.Router)();
+router.get('/', auth_1.authenticate, contraEntryController_1.getContraEntries);
+router.post('/', auth_1.authenticate, contraEntryController_1.createContraEntry);
+router.delete('/:id', auth_1.authenticate, contraEntryController_1.deleteContraEntry);
+exports.default = router;

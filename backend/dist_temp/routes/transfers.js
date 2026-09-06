@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const transferController_1 = require("../controllers/transferController");
+const auth_1 = require("../middleware/auth");
+const router = (0, express_1.Router)();
+router.get('/', auth_1.authenticate, transferController_1.getAll);
+router.post('/', auth_1.authenticate, transferController_1.create);
+router.delete('/:id', auth_1.authenticate, transferController_1.remove);
+exports.default = router;

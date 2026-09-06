@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.local
+.env.production
+
+# Build output
+frontend/build/
+backend/dist/
+backend/dist_temp/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Uploads
+backend/uploads/
+
+# IDE
+.vscode/
+.idea/
+
+# Archives (keep clean)
+*.zip
+*.rar
+*.dump
+
+# Old/original backups
+accounting-app-clean_old.zip
+accounting-app-clean/
+accounting-app-clean.rar
+accounting-app-clean.zip
+accounting-db-backup.dump
+
+# Claude
+.claude/
