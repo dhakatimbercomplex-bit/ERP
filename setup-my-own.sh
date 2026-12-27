@@ -16,9 +16,9 @@ set -e
 # ============================================================
 # 📝 তোমার তথ্য এখানে দাও
 # ============================================================
-SERVER_IP="CHANGE_ME"               # তোমার VPS এর IP
+SERVER_IP="CHANGE_ME"               # Hostinger VPS এর IP (hostinger.com dashboard থেকে দেখো)
 SERVER_USER="root"                  # সার্ভার user
-DOMAIN="CHANGE_ME"                  # তোমার ডোমেইন (নাই থাকলে CHANGE_ME ছেড়ে দাও)
+SUBDOMAIN="erp.yourdomain.com"      # তোমার সাবডোমেইন (যেমন: erp.dhakatimber.com)
 DB_NAME="my_company_db"             # তোমার নিজের ডাটাবেসের নাম
 DB_USER="my_company_user"           # তোমার নিজের ডাটাবেস user
 DB_PASSWORD="my_company_secret_123" # তোমার নিজের ডাটাবেস পাসওয়ার্ড
@@ -72,46 +72,56 @@ SQL"
 
 echo -e "\033[0;32m[3/6] নেটওয়ার্ক সেটআপ (Nginx)...\033[0m"
 
-# Nginx config বানাও
-cat > /tmp/my-nginx.conf << 'EOF'
+# Nginx config — subdomain version
+cat > /tmp/my-nginx.conf << NGINXCONF
 server {
     listen 80;
-    server_name _;
+    server_name ${SUBDOMAIN};
 
     # Frontend (React build)
     root /var/www/my-accounting/frontend/build;
     index index.html;
 
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files \$uri \$uri/ /index.html;
     }
 
-    # Backend API
+    # Backend API — includes /api/uploads/ (served by express.static)
     location /api/ {
         proxy_pass http://localhost:5000;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_cache_bypass \$http_upgrade;
+        # large file upload support (10 MB attachment limit)
+        client_max_body_size 15m;
     }
 
-    # Uploaded files
+    # Direct /uploads/ alias (fallback, also works without the /api/ prefix)
     location /uploads/ {
         alias /var/www/my-accounting/backend/uploads/;
     }
 }
-EOF
+NGINXCONF
 
 scp /tmp/my-nginx.conf ${SERVER_USER}@${SERVER_IP}:/etc/nginx/sites-available/my-accounting
 ssh ${SERVER_USER}@${SERVER_IP} "ln -sf /etc/nginx/sites-available/my-accounting /etc/nginx/sites-enabled/ && rm -f /etc/nginx/sites-enabled/default && nginx -t && systemctl reload nginx"
 
 echo -e "\033[0;32m[4/6] ফাইল আপলোড হচ্ছে...\033[0m"
 
-# backend ফাইল (নোড_মডিউলস বাদে) পাঠাও
-rsync -avz --exclude 'node_modules' --exclude 'dist' --exclude '.env' backend/ ${SERVER_USER}@${SERVER_IP}:/var/www/my-accounting/backend/
+# backend ফাইল (node_modules, dist, .env বাদে) পাঠাও — rsync ছাড়া, tar দিয়ে
+tar -czf backend-transfer.tar.gz --exclude='backend/node_modules' --exclude='backend/dist' --exclude='backend/.env' backend/
+scp backend-transfer.tar.gz ${SERVER_USER}@${SERVER_IP}:/var/www/my-accounting/
+ssh ${SERVER_USER}@${SERVER_IP} "tar -xzf /var/www/my-accounting/backend-transfer.tar.gz -C /var/www/my-accounting/ && rm /var/www/my-accounting/backend-transfer.tar.gz"
+
 # frontend ফাইল পাঠাও
-rsync -avz --exclude 'node_modules' --exclude 'build' --exclude '.env.local' frontend/ ${SERVER_USER}@${SERVER_IP}:/var/www/my-accounting/frontend/
+tar -czf frontend-transfer.tar.gz --exclude='frontend/node_modules' --exclude='frontend/build' --exclude='frontend/.env.local' frontend/
+scp frontend-transfer.tar.gz ${SERVER_USER}@${SERVER_IP}:/var/www/my-accounting/
+ssh ${SERVER_USER}@${SERVER_IP} "tar -xzf /var/www/my-accounting/frontend-transfer.tar.gz -C /var/www/my-accounting/ && rm /var/www/my-accounting/frontend-transfer.tar.gz"
+rm -f backend-transfer.tar.gz frontend-transfer.tar.gz
 
 echo -e "\033[0;32m[5/6] তোমার নিজের .env বানানো হচ্ছে...\033[0m"
 

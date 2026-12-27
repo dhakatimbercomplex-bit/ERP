@@ -1,7 +1,20 @@
 import { Response } from 'express';
-import prisma from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth';
 import { getBranchFilter, getCreateBranchId } from '../utils/branchFilter';
+import prisma from '../lib/prisma';
+import multer from 'multer';
+import path from 'path';
+import { supabase } from '../lib/supabase';
+
+const storage = multer.memoryStorage();
+export const uploadMiddleware = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (_req, file, cb) => {
+    const allowed = /jpeg|jpg|png|gif|webp|pdf|doc|docx/;
+    cb(null, allowed.test(path.extname(file.originalname).toLowerCase()) || allowed.test(file.mimetype));
+  },
+}).single('attachment');
 
 const getNextNumber = async () => {
   const last = await prisma.expense.findFirst({ orderBy: { id: 'desc' } });
@@ -116,5 +129,71 @@ export const remove = async (req: AuthRequest, res: Response): Promise<void> => 
     });
 
     res.json({ message: 'Deleted' });
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+export const uploadAttachment = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    if (!req.file) { res.status(400).json({ message: 'No file uploaded' }); return; }
+
+    const existing = await prisma.expense.findUnique({ where: { id } });
+    if (existing?.attachmentPath && !existing.attachmentPath.startsWith('http')) {
+      const parts = existing.attachmentPath.split('/');
+      const fileName = parts[parts.length - 1];
+      await supabase.storage.from('uploads').remove([`expenses/${fileName}`]);
+    }
+
+    const fileExt = path.extname(req.file.originalname);
+    const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('uploads')
+      .upload(`expenses/${fileName}`, req.file.buffer, {
+        contentType: req.file.mimetype,
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: publicUrlData } = supabase.storage
+      .from('uploads')
+      .getPublicUrl(`expenses/${fileName}`);
+
+    const expense = await prisma.expense.update({
+      where: { id },
+      data: {
+        attachmentName: req.file.originalname,
+        attachmentPath: publicUrlData.publicUrl,
+      },
+    });
+    res.json({ attachmentName: expense.attachmentName, attachmentPath: expense.attachmentPath });
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+export const deleteAttachment = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    const expense = await prisma.expense.findUnique({ where: { id } });
+    if (!expense) { res.status(404).json({ message: 'Not found' }); return; }
+
+    if (expense.attachmentPath && !expense.attachmentPath.startsWith('http')) {
+      const parts = expense.attachmentPath.split('/');
+      const fileName = parts[parts.length - 1];
+      await supabase.storage.from('uploads').remove([`expenses/${fileName}`]);
+    } else if (expense.attachmentPath && expense.attachmentPath.startsWith('http')) {
+      // extract path after bucket name
+      const urlParts = expense.attachmentPath.split('/');
+      // Find the index of 'uploads' bucket name in the path
+      const bucketIndex = urlParts.indexOf('uploads');
+      if (bucketIndex !== -1) {
+        const filePath = urlParts.slice(bucketIndex + 1).join('/');
+        await supabase.storage.from('uploads').remove([filePath]);
+      }
+    }
+    await prisma.expense.update({
+      where: { id },
+      data: { attachmentName: null, attachmentPath: null },
+    });
+    res.json({ message: 'Attachment deleted' });
   } catch (error) { res.status(500).json({ message: 'Server error', error }); }
 };

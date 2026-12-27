@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Plus, Search, Eye, Edit2, Trash2, ShoppingCart, X, ChevronDown, ArrowRightCircle, Truck, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
+import api, { API_BASE_URL } from '../../api/axios';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { openPrint, fmtDate as fmtD, itemsTable, totalsBlock, docHeader } from '../../utils/printDoc';
@@ -32,6 +32,8 @@ interface SalesOrder {
   discount:    number;
   total:       number;
   notes?:      string;
+  attachmentName?: string;
+  attachmentPath?: string;
   items:       (OrderItem & { item?: { name: string; unit: string } })[];
 }
 
@@ -85,7 +87,10 @@ export default function SalesOrders() {
   const [converting,       setConverting]       = useState(false);
   const [convertedInvoice, setConvertedInvoice] = useState<string>('');
 
-
+  // attachment
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
 
   // form fields
   const [formDate,     setFormDate]     = useState('');
@@ -94,6 +99,7 @@ export default function SalesOrders() {
   const [formTax,      setFormTax]      = useState<number | ''>(0);
   const [formDiscount, setFormDiscount] = useState<number | ''>(0);
   const [formNotes,    setFormNotes]    = useState('');
+  const [formWorkOrder, setFormWorkOrder] = useState<File | null>(null);
   const [formNumber,   setFormNumber]   = useState('');
   const [formItems,    setFormItems]    = useState<OrderItem[]>([emptyItem()]);
 
@@ -147,6 +153,7 @@ export default function SalesOrders() {
     setFormDate(new Date().toISOString().split('T')[0]);
     setFormCustomer(''); setFormStatus('DRAFT');
     setFormTax(0); setFormDiscount(0); setFormNotes('');
+    setFormWorkOrder(null);
     setFormItems([emptyItem()]);
     try { const r = await api.get('/sales-orders/next-number'); setFormNumber(r.data.number); }
     catch { setFormNumber(''); }
@@ -159,6 +166,7 @@ export default function SalesOrders() {
     setFormCustomer(o.customerId);
     setFormStatus(o.status);
     setFormTax(o.tax); setFormDiscount(o.discount); setFormNotes(o.notes || '');
+    setFormWorkOrder(null);
     setFormNumber(o.orderNumber);
     setFormItems(o.items.map(it => ({
       id: it.id, itemId: it.itemId, itemName: it.item?.name,
@@ -169,7 +177,19 @@ export default function SalesOrders() {
     setShowForm(true);
   };
 
-  const openView = (o: SalesOrder) => { setViewing(o); setShowView(true); };
+  const [orderDocuments, setOrderDocuments] = useState<any[]>([]);
+
+  const openView = async (o: SalesOrder) => {
+    setViewing(o);
+    setOrderDocuments([]);
+    setShowView(true);
+    try {
+      const res = await api.get('/documents', { params: { orderId: o.id } });
+      setOrderDocuments(res.data);
+    } catch {
+      setOrderDocuments([]);
+    }
+  };
 
   const printDoc = (order: SalesOrder) => {
     const statusColors: Record<string, string> = { DRAFT: '#6b7280', CONFIRMED: '#2563eb', DELIVERED: '#16a34a', CANCELLED: '#dc2626' };
@@ -241,6 +261,29 @@ export default function SalesOrders() {
     } finally { setConverting(false); }
   };
 
+  const handleAttachmentUpload = async (file: File) => {
+    if (!viewing) return;
+    setUploadingAttachment(true);
+    try {
+      const fd = new FormData();
+      fd.append('attachment', file);
+      const res = await api.post(`/sales-orders/${viewing.id}/attachment`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setViewing((prev: any) => ({ ...prev, attachmentName: res.data.attachmentName, attachmentPath: res.data.attachmentPath }));
+      load();
+    } catch (e: any) {
+      alert(e.response?.data?.message || 'Upload failed');
+    } finally { setUploadingAttachment(false); }
+  };
+
+  const handleAttachmentDelete = async () => {
+    if (!viewing || !window.confirm('Attachment মুছে ফেলবেন?')) return;
+    await api.delete(`/sales-orders/${viewing.id}/attachment`);
+    setViewing((prev: any) => ({ ...prev, attachmentName: null, attachmentPath: null }));
+    load();
+  };
+
 
   // ── save ────────────────────────────────────────────────────
   const handleSave = async (e: React.FormEvent) => {
@@ -263,8 +306,27 @@ export default function SalesOrders() {
           discount: Number(i.discount||0), total: i.total,
         })),
       };
-      if (editing) await api.put(`/sales-orders/${editing.id}`, payload);
-      else         await api.post('/sales-orders', payload);
+
+      let orderId = editing?.id;
+      if (editing) {
+        await api.put(`/sales-orders/${editing.id}`, payload);
+      } else {
+        const res = await api.post('/sales-orders', payload);
+        orderId = res.data.id;
+      }
+
+      // Handle Work Order file upload if present
+      if (formWorkOrder && orderId) {
+        const formData = new FormData();
+        formData.append('file', formWorkOrder);
+        formData.append('type', 'Work Order');
+        formData.append('orderId', String(orderId));
+        // Using existing /documents endpoint which supports file uploads
+        await api.post('/documents', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      }
+
       setShowForm(false);
       await load();
     } catch (err: any) {
@@ -647,12 +709,36 @@ export default function SalesOrders() {
             </div>
           </div>
 
-          {/* Totals + Notes */}
+          {/* Totals + Notes + Upload */}
           <div className="grid grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-              <textarea value={formNotes} onChange={e => setFormNotes(e.target.value)} rows={3}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+                <textarea value={formNotes} onChange={e => setFormNotes(e.target.value)} rows={2}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+              </div>
+
+              <div className="bg-red-50/50 p-3 rounded-lg border border-red-100">
+                <label className="block text-sm font-medium text-gray-800 mb-2">ওয়ার্ক-অর্ডার (ছবি / PDF)</label>
+                <div className="flex items-center gap-3">
+                  <label className="flex-1 cursor-pointer">
+                    <div className="flex items-center justify-center gap-2 bg-white border border-dashed border-red-300 rounded-lg py-2 px-3 hover:bg-red-50 transition-colors">
+                      <Plus size={16} className="text-red-500" />
+                      <span className="text-xs font-medium text-gray-600">
+                        {formWorkOrder ? formWorkOrder.name : 'ফাইল যোগ করুন'}
+                      </span>
+                    </div>
+                    <input type="file" className="hidden" accept="image/*,.pdf"
+                      onChange={e => setFormWorkOrder(e.target.files?.[0] || null)} />
+                  </label>
+                  {formWorkOrder && (
+                    <button type="button" onClick={() => setFormWorkOrder(null)}
+                      className="p-2 text-red-400 hover:text-red-600">
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
               <div className="flex justify-between text-gray-600">
@@ -754,6 +840,119 @@ export default function SalesOrders() {
                 <strong>Notes:</strong> {viewing.notes}
               </div>
             )}
+
+            {/* Attachment Section */}
+            <div className="border-t pt-4">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-semibold text-gray-700">📎 Attachment</p>
+                {!viewing.attachmentPath && (
+                  <button
+                    onClick={() => attachInputRef.current?.click()}
+                    disabled={uploadingAttachment}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
+                    {uploadingAttachment ? 'Uploading…' : '+ ফাইল যোগ করুন'}
+                  </button>
+                )}
+                <input ref={attachInputRef} type="file" accept="image/*,.pdf,.doc,.docx" className="hidden"
+                  onChange={e => e.target.files?.[0] && handleAttachmentUpload(e.target.files[0])} />
+              </div>
+
+              {viewing.attachmentPath ? (
+                <div className="relative group">
+                  {viewing.attachmentPath.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
+                    <div className="relative">
+                      <img
+                        src={viewing.attachmentPath}
+                        alt={viewing.attachmentName}
+                        className="w-full max-h-72 object-contain rounded-xl border border-gray-200 cursor-zoom-in bg-gray-50"
+                        onClick={() => setLightbox(viewing.attachmentPath || '')}
+                      />
+                      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => window.open(viewing.attachmentPath, '_blank')}
+                          className="px-2 py-1 bg-white text-xs text-gray-700 rounded-lg shadow border border-gray-200 hover:bg-gray-50">
+                          🔍 বড় দেখুন
+                        </button>
+                        <button
+                          onClick={() => attachInputRef.current?.click()}
+                          className="px-2 py-1 bg-white text-xs text-red-600 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                          🔄 Change
+                        </button>
+                        <button
+                          onClick={handleAttachmentDelete}
+                          className="px-2 py-1 bg-white text-xs text-red-500 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                          🗑 Delete
+                        </button>
+                      </div>
+                      <p className="text-xs text-gray-400 mt-1 text-center">{viewing.attachmentName}</p>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                      <span className="text-2xl">📄</span>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium text-gray-800">{viewing.attachmentName}</p>
+                        <p className="text-xs text-gray-400">
+                          {viewing.attachmentPath.match(/\.(doc|docx)$/i) ? 'Word Document' : 'PDF Document'}
+                        </p>
+                      </div>
+                      <div className="flex gap-1">
+                        <button onClick={() => window.open(`${API_BASE_URL}${viewing.attachmentPath}`, '_blank')}
+                          className="px-2 py-1 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Open</button>
+                        <button onClick={handleAttachmentDelete}
+                          className="px-2 py-1 text-xs text-red-500 border border-red-200 rounded-lg hover:bg-red-50">Delete</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  onClick={() => attachInputRef.current?.click()}
+                  className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center cursor-pointer hover:border-red-300 hover:bg-red-50 transition-colors">
+                  <p className="text-2xl mb-1">🖼️</p>
+                  <p className="text-sm text-gray-400">Click করুন বা ফাইল বেছে নিন</p>
+                  <p className="text-xs text-gray-300 mt-1">JPG, PNG, PDF, DOC — max 10MB</p>
+                </div>
+              )}
+            </div>
+
+            {/* Work Order Documents Section */}
+            <div className="border-t pt-4 mt-4">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-semibold text-gray-700">🖼️ ওয়ার্ক-অর্ডার (ছবি / PDF)</p>
+              </div>
+
+              {orderDocuments.length === 0 ? (
+                <div className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center cursor-pointer hover:border-red-300 hover:bg-red-50 transition-colors"
+                  onClick={() => { setEditing(null); setFormWorkOrder(null); setFormItems(viewing.items.map(it => ({ id: it.id, itemId: it.itemId, itemName: it.item?.name, description: it.description || '', quantity: it.quantity, unitPrice: it.unitPrice, discount: it.discount, total: it.total }))); setFormDate(viewing.date.split('T')[0]); setFormCustomer(viewing.customerId); setFormStatus(viewing.status); setFormTax(viewing.tax); setFormDiscount(viewing.discount); setFormNotes(viewing.notes || ''); setFormNumber(viewing.orderNumber); setShowForm(true); }}>
+                  <p className="text-2xl mb-1">+</p>
+                  <p className="text-sm text-gray-400">ওয়ার্ক-অর্ডার ফাইল যোগ করুন</p>
+                  <p className="text-xs text-gray-300 mt-1">JPG, PNG, PDF — max 20MB</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {orderDocuments.map(doc => {
+                    const isImage = doc.fileType.startsWith('image/');
+                    const url = `${API_BASE_URL.replace(/\/api$/, '')}/uploads/documents/${doc.fileName}`;
+                    return (
+                      <div key={doc.id} className="relative group rounded-xl border border-gray-200 bg-gray-50 p-2 overflow-hidden">
+                        {isImage ? (
+                          <img src={url} alt={doc.name} className="w-full h-32 object-cover rounded-lg cursor-pointer bg-white border border-gray-100" onClick={() => window.open(url, '_blank')} />
+                        ) : (
+                          <div className="flex h-32 items-center justify-center rounded-lg border border-gray-200 bg-white cursor-pointer" onClick={() => window.open(`${API_BASE_URL}/documents/${doc.id}/download`, '_blank')}>
+                            <span className="text-2xl">📄</span>
+                          </div>
+                        )}
+                        <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button onClick={() => window.open(`${API_BASE_URL}/documents/${doc.id}/download`, '_blank')} className="px-2 py-1 bg-white text-xs text-gray-700 rounded shadow border border-gray-200 hover:bg-gray-50">Open</button>
+                          <button onClick={() => { window.open(`${API_BASE_URL}/documents/${doc.id}/download`, '_blank'); }} className="px-2 py-1 bg-white text-xs text-green-600 rounded shadow border border-green-200 hover:bg-green-50">নথি ডাউনলোড</button>
+                        </div>
+                        <p className="text-xs text-gray-400 mt-1 text-center truncate" title={doc.name}>{doc.name}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <div className="flex justify-between items-center gap-3 pt-1 flex-wrap">
               {viewing.status !== 'DELIVERED' && viewing.status !== 'CANCELLED' && (

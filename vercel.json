@@ -1,0 +1,56 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "frontend",
+      "framework": "create-react-app",
+      "outputDirectory": "build",
+      "installCommand": "npm install",
+      "buildCommand": "CI=false npm run build",
+      "routes": [
+        {
+          "src": "/((?!static/|.*\\.(js|css|json|png|jpg|jpeg|svg|gif|ico|webp|woff2?|txt|map)$).*)",
+          "destination": "/index.html"
+        }
+      ]
+    },
+    "backend": {
+      "root": "backend",
+      "entrypoint": "api/index.ts",
+      "installCommand": "npm install",
+      "buildCommand": "npx prisma generate && npm run build"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/loans/process-weekly-deductions",
+      "schedule": "0 0 * * 0"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "src": "/api",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "src": "/uploads/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "src": "/((?!api/).*)",
+      "destination": {
+        "service": "frontend"
+      }
+    }
+  ]
+}

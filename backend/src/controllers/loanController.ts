@@ -71,7 +71,7 @@ export const getOne = async (req: AuthRequest, res: Response): Promise<void> => 
 
 export const create = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { type, partyName, partyType, principalAmount, interestRate, startDate, dueDate, bankAccountId, description, isOpeningBalance, employeeId } = req.body;
+    const { type, partyName, partyType, principalAmount, interestRate, weeklyDeduction, startDate, dueDate, bankAccountId, description, isOpeningBalance, employeeId } = req.body;
 
     if (!type || !partyName || !principalAmount || !startDate || !bankAccountId) {
       res.status(400).json({ message: 'type, partyName, principalAmount, startDate, bankAccountId are required' });
@@ -88,6 +88,7 @@ export const create = async (req: AuthRequest, res: Response): Promise<void> => 
         employeeId:       employeeId       ? Number(employeeId) : null,
         principalAmount:  Number(principalAmount),
         interestRate:     Number(interestRate || 0),
+        weeklyDeduction:  Number(weeklyDeduction || 0),
         startDate:        new Date(startDate),
         dueDate:          dueDate ? new Date(dueDate) : null,
         bankAccountId:    Number(bankAccountId),
@@ -119,17 +120,18 @@ export const create = async (req: AuthRequest, res: Response): Promise<void> => 
 
 export const update = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { partyName, partyType, interestRate, dueDate, description } = req.body;
+    const { partyName, partyType, interestRate, weeklyDeduction, dueDate, description } = req.body;
     const id = Number(req.params.id);
 
     const loan = await prisma.loan.update({
       where: { id },
       data: {
         partyName,
-        partyType:    partyType    || 'Person',
-        interestRate: Number(interestRate || 0),
-        dueDate:      dueDate ? new Date(dueDate) : null,
-        description:  description || null,
+        partyType:        partyType        || 'Person',
+        interestRate:     Number(interestRate || 0),
+        weeklyDeduction:  weeklyDeduction !== undefined ? Number(weeklyDeduction || 0) : undefined,
+        dueDate:          dueDate ? new Date(dueDate) : null,
+        description:      description || null,
       },
       include: { bankAccount: { select: { name: true } } },
     });
@@ -277,6 +279,59 @@ export const updateRepayment = async (req: AuthRequest, res: Response): Promise<
     await prisma.loan.update({ where: { id: old.loanId }, data: { status: newStatus } });
 
     res.json(repayment);
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+// ── Auto weekly deduction ────────────────────────────────────
+export const processWeeklyDeductions = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const loans = await prisma.loan.findMany({
+      where: { ...getBranchFilter(req), status: { not: 'Paid' }, weeklyDeduction: { gt: 0 } },
+      include: { repayments: true },
+    });
+
+    const results: any[] = [];
+    for (const loan of loans) {
+      const totalPrincipalPaid = loan.repayments.reduce((s, r) => s + r.principal, 0);
+      const outstanding = loan.principalAmount - totalPrincipalPaid;
+      if (outstanding <= 0.01) continue;
+      const amt = Math.min(loan.weeklyDeduction, outstanding);
+
+      const repaymentNumber = await getNextRepaymentNumber();
+      const repayment = await prisma.loanRepayment.create({
+        data: {
+          repaymentNumber,
+          loanId: loan.id,
+          date: new Date(),
+          amount: amt,
+          principal: amt,
+          interest: 0,
+          bankAccountId: loan.bankAccountId,
+          description: 'Auto weekly deduction',
+        },
+      });
+
+      // bank balance change
+      const balanceChange = loan.type === 'received'
+        ? { decrement: amt }
+        : { increment: amt };
+      await prisma.bankAccount.update({
+        where: { id: loan.bankAccountId },
+        data: { currentBalance: balanceChange },
+      });
+
+      // recalc status
+      const allRepayments = await prisma.loanRepayment.findMany({ where: { loanId: loan.id } });
+      const totalPaid = allRepayments.reduce((s, r) => s + r.principal, 0);
+      let newStatus = 'Active';
+      if (totalPaid >= loan.principalAmount - 0.01) newStatus = 'Paid';
+      else if (totalPaid > 0) newStatus = 'Partial';
+      await prisma.loan.update({ where: { id: loan.id }, data: { status: newStatus } });
+
+      results.push({ loanId: loan.id, loanNumber: loan.loanNumber, partyName: loan.partyName, amount: amt, status: newStatus });
+    }
+
+    res.json({ processed: results.length, results });
   } catch (error) { res.status(500).json({ message: 'Server error', error }); }
 };
 

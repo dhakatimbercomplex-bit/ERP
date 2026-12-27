@@ -1,7 +1,80 @@
 import { Response } from 'express';
-import prisma from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth';
 import { getBranchFilter, getCreateBranchId } from '../utils/branchFilter';
+import prisma from '../lib/prisma';
+import multer from 'multer';
+import path from 'path';
+import { supabase } from '../lib/supabase';
+
+const storage = multer.memoryStorage();
+export const uploadMiddleware = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (_req, file, cb) => {
+    const allowed = /jpeg|jpg|png|gif|webp|pdf|doc|docx/;
+    cb(null, allowed.test(path.extname(file.originalname).toLowerCase()) || allowed.test(file.mimetype));
+  },
+}).single('attachment');
+
+export const uploadAttachment = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    if (!req.file) { res.status(400).json({ message: 'No file uploaded' }); return; }
+
+    const existing = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (existing?.attachmentPath && !existing.attachmentPath.startsWith('http')) {
+      const parts = existing.attachmentPath.split('/');
+      const fileName = parts[parts.length - 1];
+      await supabase.storage.from('uploads').remove([`inventory-items/${fileName}`]);
+    }
+
+    const fileExt = path.extname(req.file.originalname);
+    const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('uploads')
+      .upload(`inventory-items/${fileName}`, req.file.buffer, {
+        contentType: req.file.mimetype,
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: publicUrlData } = supabase.storage
+      .from('uploads')
+      .getPublicUrl(`inventory-items/${fileName}`);
+
+    const item = await prisma.inventoryItem.update({
+      where: { id },
+      data: {
+        attachmentName: req.file.originalname,
+        attachmentPath: publicUrlData.publicUrl,
+      },
+    });
+    res.json({ attachmentName: item.attachmentName, attachmentPath: item.attachmentPath });
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+export const deleteAttachment = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    const item = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (!item) { res.status(404).json({ message: 'Not found' }); return; }
+
+    if (item.attachmentPath) {
+      const urlParts = item.attachmentPath.split('/');
+      const bucketIndex = urlParts.indexOf('uploads');
+      if (bucketIndex !== -1) {
+        const filePath = urlParts.slice(bucketIndex + 1).join('/');
+        await supabase.storage.from('uploads').remove([filePath]);
+      }
+    }
+    await prisma.inventoryItem.update({
+      where: { id },
+      data: { attachmentName: null, attachmentPath: null },
+    });
+    res.json({ message: 'Attachment deleted' });
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
 
 const getNextCode = async () => {
   const last = await prisma.inventoryItem.findFirst({ orderBy: { id: 'desc' } });

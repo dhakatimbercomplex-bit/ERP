@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import api from '../../api/axios';
+import api, { API_BASE_URL } from '../../api/axios';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
@@ -61,14 +61,16 @@ const Employees: React.FC = () => {
   const [filterDesig,  setFilterDesig]  = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // ── Payroll modal ──────────────────────────────────────────
-  const [payrollEmp,    setPayrollEmp]    = useState<any>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [lightbox,    setLightbox]    = useState<string | null>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
   const [payslips,      setPayslips]      = useState<any[]>([]);
   const [empPayments,   setEmpPayments]   = useState<any[]>([]);
   const [payLoading,    setPayLoading]    = useState(false);
   const [payForm,       setPayForm]       = useState<any>(emptyPayForm());
   const [payFormOpen,   setPayFormOpen]   = useState(false);
   const [editPayslip,   setEditPayslip]   = useState<any>(null);
+  const [payRollEmp,    setPayRollEmp]    = useState<any>(null);
   const [paySaving,     setPaySaving]     = useState(false);
   const [deletePayId,   setDeletePayId]   = useState<number | null>(null);
   const [payTab,        setPayTab]        = useState<'payslips'|'history'>('payslips');
@@ -103,7 +105,7 @@ const Employees: React.FC = () => {
   }, []);
 
   const openPayroll = (emp: any) => {
-    setPayrollEmp(emp);
+    setPayRollEmp(emp);
     setPayFormOpen(false);
     setEditPayslip(null);
     setPayForm(emptyPayForm(emp));
@@ -128,12 +130,12 @@ const Employees: React.FC = () => {
       if (editPayslip) {
         await api.put(`/payslips/${editPayslip.id}`, payForm);
       } else {
-        await api.post('/payslips', { ...payForm, employeeId: payrollEmp.id });
+        await api.post('/payslips', { ...payForm, employeeId: payRollEmp.id });
       }
       setPayFormOpen(false);
       setEditPayslip(null);
-      setPayForm(emptyPayForm(payrollEmp));
-      await loadPayslips(payrollEmp.id);
+      setPayForm(emptyPayForm(payRollEmp));
+      await loadPayslips(payRollEmp.id);
     } catch (err: any) {
       alert(err.response?.data?.message || 'Error saving payslip');
     } finally { setPaySaving(false); }
@@ -143,7 +145,7 @@ const Employees: React.FC = () => {
     if (!deletePayId) return;
     await api.delete(`/payslips/${deletePayId}`);
     setDeletePayId(null);
-    if (payrollEmp) loadPayslips(payrollEmp.id);
+    if (payRollEmp) loadPayslips(payRollEmp.id);
   };
 
   const netSalary = (Number(payForm.basicSalary) || 0) + (Number(payForm.allowances) || 0) - (Number(payForm.deductions) || 0);
@@ -166,7 +168,11 @@ const Employees: React.FC = () => {
     setModal(true);
   };
 
-  const openView = (e: any) => { setViewing(e); setViewModal(true); };
+  const openView = async (e: any) => {
+    const full = await api.get(`/employees/${e.id}`);
+    setViewing(full.data);
+    setViewModal(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true);
@@ -176,6 +182,29 @@ const Employees: React.FC = () => {
       setModal(false); load();
     } catch (err: any) { alert(err.response?.data?.message || 'Error'); }
     finally { setSaving(false); }
+  };
+
+  const handleAttachmentUpload = async (file: File) => {
+    if (!viewing) return;
+    setUploadingAttachment(true);
+    try {
+      const fd = new FormData();
+      fd.append('attachment', file);
+      const res = await api.post(`/employees/${viewing.id}/attachment`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setViewing((prev: any) => ({ ...prev, attachmentName: res.data.attachmentName, attachmentPath: res.data.attachmentPath }));
+      load();
+    } catch (e: any) {
+      alert(e.response?.data?.message || 'Upload failed');
+    } finally { setUploadingAttachment(false); }
+  };
+
+  const handleAttachmentDelete = async () => {
+    if (!viewing || !window.confirm('Attachment মুছে ফেলবেন?')) return;
+    await api.delete(`/employees/${viewing.id}/attachment`);
+    setViewing((prev: any) => ({ ...prev, attachmentName: null, attachmentPath: null }));
+    load();
   };
 
   const filtered = employees
@@ -303,6 +332,20 @@ const Employees: React.FC = () => {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                     </button>
+                    {/* 📎 Attachment */}
+                    <button
+                      title={emp.attachmentPath ? 'Attachment আছে' : 'Image Attach করুন'}
+                      onClick={async () => {
+                        const full = await api.get(`/employees/${emp.id}`);
+                        setViewing(full.data);
+                        setViewModal(true);
+                        setTimeout(() => attachInputRef.current?.click(), 400);
+                      }}
+                      className={`p-1.5 rounded hover:bg-orange-50 ${emp.attachmentPath ? 'text-orange-500' : 'text-gray-400 hover:text-orange-500'}`}>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                      </svg>
+                    </button>
                     {/* Delete */}
                     <button onClick={() => setDeleteId(emp.id)} title="Delete" className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
@@ -328,14 +371,14 @@ const Employees: React.FC = () => {
 
       {/* ── Payroll Modal ────────────────────────────────────── */}
       <Modal
-        isOpen={payrollEmp !== null}
-        onClose={() => { setPayrollEmp(null); setPayFormOpen(false); }}
-        title={`Payroll — ${payrollEmp?.name}`}
+        isOpen={payRollEmp !== null}
+        onClose={() => { setPayRollEmp(null); setPayFormOpen(false); }}
+        title={`Payroll — ${payRollEmp?.name}`}
         size="xl"
         headerExtra={
           payTab === 'payslips' && !payFormOpen ? (
             <button
-              onClick={() => { setEditPayslip(null); setPayForm(emptyPayForm(payrollEmp)); setPayFormOpen(true); }}
+              onClick={() => { setEditPayslip(null); setPayForm(emptyPayForm(payRollEmp)); setPayFormOpen(true); }}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-purple-600 hover:bg-purple-700 text-white rounded-lg"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
@@ -344,17 +387,17 @@ const Employees: React.FC = () => {
           ) : undefined
         }
       >
-        {payrollEmp && (
+        {payRollEmp && (
           <div className="space-y-4">
             {/* Employee summary */}
             <div className="flex items-center gap-3 bg-purple-50 rounded-xl p-3">
 
               <div className="w-10 h-10 rounded-full bg-purple-200 text-purple-700 flex items-center justify-center font-bold text-sm">
-                {payrollEmp.name.charAt(0).toUpperCase()}
+                {payRollEmp.name.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1">
-                <p className="font-semibold text-gray-800">{payrollEmp.name}</p>
-                <p className="text-xs text-gray-500">{payrollEmp.designation} {payrollEmp.department ? `• ${payrollEmp.department}` : ''} • Basic: <strong>{fmt(payrollEmp.basicSalary)}</strong></p>
+                <p className="font-semibold text-gray-800">{payRollEmp.name}</p>
+                <p className="text-xs text-gray-500">{payRollEmp.designation} {payRollEmp.department ? `• ${payRollEmp.department}` : ''} • Basic: <strong>{fmt(payRollEmp.basicSalary)}</strong></p>
               </div>
               <div className="text-right text-sm space-y-0.5">
                 <div>
@@ -742,13 +785,91 @@ const Employees: React.FC = () => {
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                View Payroll
+                  </svg>
               </button>
+              </div>
+
+            {/* Attachment Section */}
+            <div className="border-t pt-4">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-semibold text-gray-700">📎 Image / Attachment</p>
+                {!viewing?.attachmentPath && (
+                  <button
+                    onClick={() => attachInputRef.current?.click()}
+                    disabled={uploadingAttachment}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
+                    {uploadingAttachment ? 'Uploading…' : '+ Image যোগ করুন'}
+                  </button>
+                )}
+                <input ref={attachInputRef} type="file" accept="image/*,application/pdf" className="hidden"
+                  onChange={e => e.target.files?.[0] && handleAttachmentUpload(e.target.files[0])} />
+              </div>
+
+              {viewing?.attachmentPath ? (
+                <div className="relative group">
+                  {viewing.attachmentPath.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
+                    <div className="relative">
+                      <img
+                        src={viewing.attachmentPath}
+                        alt={viewing.attachmentName}
+                        className="w-full max-h-72 object-contain rounded-xl border border-gray-200 cursor-zoom-in bg-gray-50"
+                        onClick={() => setLightbox(viewing.attachmentPath)}
+                      />
+                      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => window.open(viewing.attachmentPath, '_blank')}
+                          className="px-2 py-1 bg-white text-xs text-gray-700 rounded-lg shadow border border-gray-200 hover:bg-gray-50">
+                          🔍 বড় দেখুন
+                        </button>
+                        <button
+                          onClick={() => attachInputRef.current?.click()}
+                          className="px-2 py-1 bg-white text-xs text-red-600 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                          🔄 Change
+                        </button>
+                        <button
+                          onClick={handleAttachmentDelete}
+                          className="px-2 py-1 bg-white text-xs text-red-500 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                          🗑 Delete
+                        </button>
+                      </div>
+                      <p className="text-xs text-gray-400 mt-1 text-center">{viewing.attachmentName}</p>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                      <span className="text-2xl">📄</span>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium text-gray-800">{viewing.attachmentName}</p>
+                        <p className="text-xs text-gray-400">Document</p>
+                      </div>
+                      <div className="flex gap-1">
+                        <button onClick={() => window.open(`${API_BASE_URL}${viewing.attachmentPath}`, '_blank')}
+                          className="px-2 py-1 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Open</button>
+                        <button onClick={handleAttachmentDelete}
+                          className="px-2 py-1 text-xs text-red-500 border border-red-200 rounded-lg hover:bg-red-50">Delete</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  onClick={() => attachInputRef.current?.click()}
+                  className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center cursor-pointer hover:border-red-300 hover:bg-red-50 transition-colors">
+                  <p className="text-2xl mb-1">🖼️</p>
+                  <p className="text-sm text-gray-400">Click করুন বা image drag করুন</p>
+                  <p className="text-xs text-gray-300 mt-1">JPG, PNG, PDF — max 10MB</p>
+                </div>
+              )}
             </div>
           </div>
         )}
       </Modal>
+
+      {/* ── Lightbox ── */}
+      {lightbox && (
+        <Modal isOpen={true} onClose={() => setLightbox(null)} title="Attachment Preview" size="xl">
+          <img src={lightbox} alt="Attachment" className="max-w-full max-h-full object-contain rounded-xl shadow-2xl" />
+        </Modal>
+      )}
 
       {/* ── Employee Delete Confirm ──────────────────────────── */}
       <ConfirmDialog

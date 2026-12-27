@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import api from '../../api/axios';
+import React, { useEffect, useState, useRef } from 'react';
+import api, { API_BASE_URL } from '../../api/axios';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
@@ -62,6 +62,13 @@ const InventoryItems: React.FC = () => {
   const [forceDeleting, setForceDeleting] = useState(false);
   const [saving,     setSaving]     = useState(false);
   const [search,     setSearch]     = useState('');
+
+  // Attachment view state
+  const [viewModal,   setViewModal]   = useState(false);
+  const [viewing,     setViewing]     = useState<any>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [lightbox,    setLightbox]    = useState<string | null>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
 
   // Stock adjustment
   const [adjItem,   setAdjItem]   = useState<any>(null);
@@ -130,6 +137,29 @@ const InventoryItems: React.FC = () => {
       setAdjItem(null); load();
     } catch (err: any) { alert(err.response?.data?.message || 'Error'); }
     finally { setAdjSaving(false); }
+  };
+
+  const handleAttachmentUpload = async (file: File) => {
+    if (!viewing) return;
+    setUploadingAttachment(true);
+    try {
+      const fd = new FormData();
+      fd.append('attachment', file);
+      const res = await api.post(`/inventory/${viewing.id}/attachment`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setViewing((prev: any) => ({ ...prev, attachmentName: res.data.attachmentName, attachmentPath: res.data.attachmentPath }));
+      load();
+    } catch (e: any) {
+      alert(e.response?.data?.message || 'Upload failed');
+    } finally { setUploadingAttachment(false); }
+  };
+
+  const handleAttachmentDelete = async () => {
+    if (!viewing || !window.confirm('Attachment মুছে ফেলবেন?')) return;
+    await api.delete(`/inventory/${viewing.id}/attachment`);
+    setViewing((prev: any) => ({ ...prev, attachmentName: null, attachmentPath: null }));
+    load();
   };
 
   const fmt = (n: number) => '৳' + Number(n).toLocaleString('en-BD', { minimumFractionDigits: 2 });
@@ -282,6 +312,19 @@ const InventoryItems: React.FC = () => {
                     <button onClick={() => setDeleteId(item.id)} title="Delete" className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                      </svg>
+                    </button>
+                    <button
+                      title={item.attachmentPath ? 'Attachment আছে' : 'Image Attach করুন'}
+                      onClick={async () => {
+                        const full = await api.get(`/inventory/${item.id}`);
+                        setViewing(full.data);
+                        setViewModal(true);
+                        setTimeout(() => attachInputRef.current?.click(), 400);
+                      }}
+                      className={`p-1.5 rounded hover:bg-orange-50 ${item.attachmentPath ? 'text-orange-500' : 'text-gray-400 hover:text-orange-500'}`}>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                       </svg>
                     </button>
                   </div>
@@ -533,6 +576,105 @@ const InventoryItems: React.FC = () => {
           </div>
         </Modal>
       )}
+
+      {/* ── View Modal ── */}
+      <Modal isOpen={viewModal} onClose={() => setViewModal(false)} title={`Item - ${viewing?.name}`} size="lg">
+        <div className="space-y-4">
+          <div className="bg-gray-50 rounded-lg p-3 text-sm">
+            <p className="font-semibold text-gray-800">{viewing?.name}</p>
+            <p className="text-gray-500 mt-0.5">Code: {viewing?.code} &nbsp;|&nbsp; Category: {viewing?.category || '—'} &nbsp;|&nbsp; Unit: {viewing?.unit}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="flex justify-between"><span className="text-gray-500">Cost Price</span><span>{fmt(viewing?.costPrice || 0)}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Sale Price</span><span>{fmt(viewing?.salePrice || 0)}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Current Stock</span><span className="font-bold text-gray-800">{Number(viewing?.currentStock || 0).toLocaleString()} {viewing?.unit}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Min Level</span><span>{Number(viewing?.minStockLevel || 0).toLocaleString()} {viewing?.unit}</span></div>
+          </div>
+          {viewing?.description && <p className="text-sm text-gray-500 border-t pt-3"><span className="font-medium">বিবরণ:</span> {viewing.description}</p>}
+
+          {/* Attachment Section */}
+          <div className="border-t pt-4">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-gray-700">📎 Image / Attachment</p>
+              {!viewing?.attachmentPath && (
+                <button
+                  onClick={() => attachInputRef.current?.click()}
+                  disabled={uploadingAttachment}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
+                  {uploadingAttachment ? 'Uploading…' : '+ Image যোগ করুন'}
+                </button>
+              )}
+              <input ref={attachInputRef} type="file" accept="image/*,application/pdf" className="hidden"
+                onChange={e => e.target.files?.[0] && handleAttachmentUpload(e.target.files[0])} />
+            </div>
+
+            {viewing?.attachmentPath ? (
+              <div className="relative group">
+                {viewing.attachmentPath.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
+                  <div className="relative">
+                    <img
+                      src={viewing.attachmentPath}
+                      alt={viewing.attachmentName}
+                      className="w-full max-h-72 object-contain rounded-xl border border-gray-200 cursor-zoom-in bg-gray-50"
+                      onClick={() => setLightbox(viewing.attachmentPath)}
+                    />
+                    <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={() => window.open(viewing.attachmentPath, '_blank')}
+                        className="px-2 py-1 bg-white text-xs text-gray-700 rounded-lg shadow border border-gray-200 hover:bg-gray-50">
+                        🔍 বড় দেখুন
+                      </button>
+                      <button
+                        onClick={() => attachInputRef.current?.click()}
+                        className="px-2 py-1 bg-white text-xs text-red-600 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                        🔄 Change
+                      </button>
+                      <button
+                        onClick={handleAttachmentDelete}
+                        className="px-2 py-1 bg-white text-xs text-red-500 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                        🗑 Delete
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1 text-center">{viewing.attachmentName}</p>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                    <span className="text-2xl">📄</span>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-gray-800">{viewing.attachmentName}</p>
+                      <p className="text-xs text-gray-400">Document</p>
+                    </div>
+                    <div className="flex gap-1">
+                      <button onClick={() => window.open(`${API_BASE_URL}${viewing.attachmentPath}`, '_blank')}
+                        className="px-2 py-1 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Open</button>
+                      <button onClick={handleAttachmentDelete}
+                        className="px-2 py-1 text-xs text-red-500 border border-red-200 rounded-lg hover:bg-red-50">Delete</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                onClick={() => attachInputRef.current?.click()}
+                className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center cursor-pointer hover:border-red-300 hover:bg-red-50 transition-colors">
+                <p className="text-2xl mb-1">🖼️</p>
+                <p className="text-sm text-gray-400">Click করুন বা image drag করুন</p>
+                <p className="text-xs text-gray-300 mt-1">JPG, PNG, PDF — max 10MB</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      {/* Lightbox */}
+      {lightbox && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[100] p-4"
+          onClick={() => setLightbox(null)}>
+          <img src={lightbox} alt="Attachment" className="max-w-full max-h-full object-contain rounded-xl shadow-2xl" />
+          <button className="absolute top-4 right-4 text-white text-2xl hover:text-gray-300" onClick={() => setLightbox(null)}>✕</button>
+        </div>
+      )}
+
     </div>
   );
 };

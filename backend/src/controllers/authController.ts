@@ -12,7 +12,6 @@ async function syncUserBranches(userId: number, branchIds: number[]): Promise<vo
   if (branchIds.length > 0) {
     await prisma.userBranch.createMany({
       data: branchIds.map(branchId => ({ userId, branchId })),
-      skipDuplicates: true,
     });
   }
 }
@@ -65,8 +64,17 @@ export const register = async (req: AuthRequest, res: Response): Promise<void> =
     await syncUserBranches(user.id, resolvedIds);
 
     res.status(201).json({ message: 'User created', user });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error });
+  } catch (error: any) {
+    console.error('Auth controller error:', error);
+    res.status(500).json({
+      message: 'Server error',
+      error: {
+        message: error.message,
+        name: error.name,
+        code: error.code,
+        meta: error.meta
+      }
+    });
   }
 };
 
@@ -116,8 +124,17 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         branches: branchList,
       },
     });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error });
+  } catch (error: any) {
+    console.error('Auth controller error:', error);
+    res.status(500).json({
+      message: 'Server error',
+      error: {
+        message: error.message,
+        name: error.name,
+        code: error.code,
+        meta: error.meta
+      }
+    });
   }
 };
 
@@ -139,8 +156,17 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
     }
 
     res.json({ ...user, branches: branchList });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error });
+  } catch (error: any) {
+    console.error('Auth controller error:', error);
+    res.status(500).json({
+      message: 'Server error',
+      error: {
+        message: error.message,
+        name: error.name,
+        code: error.code,
+        meta: error.meta
+      }
+    });
   }
 };
 
@@ -162,8 +188,17 @@ export const getUsers = async (_req: Request, res: Response): Promise<void> => {
     }));
 
     res.json(normalized);
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error });
+  } catch (error: any) {
+    console.error('Auth controller error:', error);
+    res.status(500).json({
+      message: 'Server error',
+      error: {
+        message: error.message,
+        name: error.name,
+        code: error.code,
+        meta: error.meta
+      }
+    });
   }
 };
 
@@ -205,7 +240,16 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
     });
 
     res.json({ ...user, branches: userBranches.map(ub => ub.branch) });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error });
+  } catch (error: any) {
+    console.error('Auth controller error:', error);
+    res.status(500).json({
+      message: 'Server error',
+      error: {
+        message: error.message,
+        name: error.name,
+        code: error.code,
+        meta: error.meta
+      }
+    });
   }
 };

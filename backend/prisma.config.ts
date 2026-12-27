@@ -8,6 +8,6 @@ export default defineConfig({
     seed: "npx ts-node prisma/seed.ts",
   },
   datasource: {
-    url: process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/my_company_db?schema=public",
+    url: process.env.DATABASE_URL || "libsql://localhost:5432/my_company_db",
   },
 });

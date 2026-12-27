@@ -58,7 +58,6 @@ export const getAll = async (_req: Request, res: Response): Promise<void> => {
           isActive:      true,
           openingBalance:0,
         })),
-        skipDuplicates: true,
       });
       const fresh = await prisma.account.findMany({ orderBy: { code: 'asc' } });
       res.json(fresh);

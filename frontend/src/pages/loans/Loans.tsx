@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Plus, Search, Eye, Edit2, Trash2, ChevronDown,
-  TrendingUp, TrendingDown, Printer,
+  TrendingUp, TrendingDown, Printer, Zap,
 } from 'lucide-react';
 import api from '../../api/axios';
 import Modal from '../../components/ui/Modal';
@@ -16,7 +16,7 @@ interface Repayment {
 }
 interface Loan {
   id: number; loanNumber: string; type: string; partyName: string; partyType: string;
-  principalAmount: number; interestRate: number; startDate: string; dueDate: string | null;
+  principalAmount: number; interestRate: number; weeklyDeduction?: number; startDate: string; dueDate: string | null;
   bankAccountId: number; bankAccount?: { name: string }; description: string | null;
   status: string; repayments: Repayment[];
   totalRepaid?: number; outstanding?: number;
@@ -53,6 +53,14 @@ export default function Loans() {
   const [editRepay,    setEditRepay]    = useState<Repayment | null>(null);
   const [saving,       setSaving]       = useState(false);
 
+  // advance weekly payment
+  const [showAdvance,  setShowAdvance]  = useState(false);
+  const [advanceLoan,  setAdvanceLoan]  = useState<Loan | null>(null);
+  const [advAmount,    setAdvAmount]    = useState('');
+  const [advDate,      setAdvDate]      = useState(new Date().toISOString().split('T')[0]);
+  const [advBankId,    setAdvBankId]    = useState('');
+  const [advDesc,      setAdvDesc]      = useState('');
+
   // loan form
   const [fType,            setFType]            = useState('received');
   const [fPartyName,       setFPartyName]       = useState('');
@@ -65,6 +73,7 @@ export default function Loans() {
   const [fBankId,          setFBankId]          = useState('');
   const [fDesc,            setFDesc]            = useState('');
   const [fOpeningBalance,  setFOpeningBalance]  = useState(false);
+const [fWeeklyDeduction, setFWeeklyDeduction] = useState('');
 
   // repayment form
   const [rDate,        setRDate]        = useState('');
@@ -158,6 +167,7 @@ export default function Loans() {
         <div class="info-item"><label>Status</label><span class="badge badge-${loan.status.toLowerCase()}">${loan.status}</span></div>
         <div class="info-item"><label>মূল পরিমাণ</label><span>৳ ${fmt(loan.principalAmount)}</span></div>
         <div class="info-item"><label>সুদের হার</label><span>${loan.interestRate}%</span></div>
+        <div class="info-item"><label>সাপ্তাহিক কর্তন</label><span>৳ ${fmt((loan as any).weeklyDeduction || 0)}</span></div>
         <div class="info-item"><label>শুরুর তারিখ</label><span>${toDate(loan.startDate)}</span></div>
         <div class="info-item"><label>শেষ তারিখ</label><span>${toDate(loan.dueDate)}</span></div>
       </div>
@@ -218,6 +228,7 @@ export default function Loans() {
     setFAmount(l.principalAmount.toString()); setFRate(l.interestRate.toString());
     setFStart(l.startDate.split('T')[0]); setFDue(l.dueDate ? l.dueDate.split('T')[0] : '');
     setFBankId(l.bankAccountId.toString()); setFDesc(l.description || '');
+    setFWeeklyDeduction((l as any).weeklyDeduction ?? 0);
     setShowForm(true);
   };
 
@@ -244,6 +255,7 @@ export default function Loans() {
         type: fType, partyName: fPartyName, partyType: fPartyType,
         employeeId: fEmployeeId ? Number(fEmployeeId) : null,
         principalAmount: Number(fAmount), interestRate: Number(fRate || 0),
+        weeklyDeduction: Number(fWeeklyDeduction || 0),
         startDate: fStart, dueDate: fDue || null,
         bankAccountId: Number(fBankId),
         description: fDesc || null,
@@ -255,6 +267,47 @@ export default function Loans() {
       await load();
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to save');
+    } finally { setSaving(false); }
+  };
+
+  // ── run weekly deductions now ───────────────────────────────
+  const handleProcessWeekly = async () => {
+    try {
+      const res = await api.post('/loans/process-weekly-deductions');
+      const n = res.data.processed || 0;
+      alert(n > 0 ? `${n} loan-এ weekly deduction হয়ে গেছে` : 'এই মুহূর্তে কোনো loan এর weeklyDeduction নেই');
+      await load();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to process weekly deductions');
+    }
+  };
+
+  // ── advance weekly payment ────────────────────────────────────
+  const openAdvance = (l: Loan) => {
+    setAdvanceLoan(l);
+    setAdvAmount((l as any).weeklyDeduction ? (l as any).weeklyDeduction.toString() : '');
+    setAdvDate(new Date().toISOString().split('T')[0]);
+    setAdvBankId(l.bankAccountId.toString());
+    setAdvDesc('Advance weekly payment');
+    setShowAdvance(true);
+  };
+
+  const handleAdvance = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!advanceLoan) return;
+    setSaving(true);
+    try {
+      await api.post(`/loans/${advanceLoan.id}/repayments`, {
+        date: advDate, amount: Number(advAmount),
+        principal: Number(advAmount), interest: 0,
+        bankAccountId: advBankId ? Number(advBankId) : null,
+        description: advDesc || 'Advance weekly payment',
+      });
+      setShowAdvance(false);
+      setAdvanceLoan(null);
+      await load();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed');
     } finally { setSaving(false); }
   };
 
@@ -345,10 +398,25 @@ export default function Loans() {
           <h1 className="text-2xl font-bold text-gray-900">Loans</h1>
           <p className="text-sm text-gray-500 mt-1">ঋণ গ্রহণ ও প্রদান ট্র্যাক করুন</p>
         </div>
-        <button onClick={() => openCreate(activeTab)}
-          className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition-colors">
-          <Plus size={18} /> New Loan
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={handleProcessWeekly}
+            className="flex items-center gap-2 bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 transition-colors">
+            <Zap size={18} /> Weekly Deductions Run Now
+          </button>
+          <button onClick={() => {
+            const givenLoans = loans.filter(l => l.type.toLowerCase() === 'given' && l.status !== 'Paid' && (l.weeklyDeduction || 0) > 0);
+            if (givenLoans.length === 0) { alert('কোনো active loan নেই'); return; }
+            if (givenLoans.length === 1) openAdvance(givenLoans[0]);
+            else { const pick = prompt(`Loan সিলেক্ট করুন:\n${givenLoans.map((l,i)=>`${i+1}. ${l.loanNumber} — ${l.partyName}`).join('\n')}\n\nনম্বর:`); const idx = Number(pick)-1; if (givenLoans[idx]) openAdvance(givenLoans[idx]); }
+          }}
+            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
+            <Zap size={18} /> Advance Weekly Payment
+          </button>
+          <button onClick={() => openCreate(activeTab)}
+            className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition-colors">
+            <Plus size={18} /> New Loan
+          </button>
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -517,6 +585,12 @@ export default function Loans() {
                               <Plus size={14}/>
                             </button>
                           )}
+                          {loan.status !== 'Paid' && (loan.weeklyDeduction || 0) > 0 && (
+                            <button onClick={() => openAdvance(loan)}
+                              className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Advance Weekly Payment">
+                              <Zap size={14}/>
+                            </button>
+                          )}
                           <button onClick={() => openEdit(loan)}
                             className="p-1.5 text-gray-400 hover:text-yellow-600 hover:bg-yellow-50 rounded-lg transition-colors" title="Edit">
                             <Edit2 size={14}/>
@@ -627,6 +701,14 @@ export default function Loans() {
                 onChange={e => setFRate(e.target.value)}
                 placeholder="0"
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">সাপ্তাহিক কর্তন (৳)</label>
+              <input type="number" min="0" step="any" value={fWeeklyDeduction}
+                onChange={e => setFWeeklyDeduction(e.target.value)}
+                placeholder="0"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+              <p className="text-xs text-gray-400 mt-0.5">প্রতি সপ্তাহের বেতন থেকে কাটা হবে</p>
             </div>
           </div>
 
@@ -891,6 +973,54 @@ export default function Loans() {
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm">Close</button>
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* ── Advance Weekly Payment Modal ──────────────────────── */}
+      <Modal isOpen={showAdvance} onClose={() => { setShowAdvance(false); setAdvanceLoan(null); }}
+        title={`Advance Weekly Payment — ${advanceLoan?.loanNumber}`} size="md">
+        {advanceLoan && (
+          <form onSubmit={handleAdvance} className="space-y-4">
+            <div className="bg-blue-50 rounded-lg p-3 text-sm">
+              <div className="flex justify-between"><span className="text-gray-600">পার্টি:</span><span className="font-semibold">{advanceLoan.partyName}</span></div>
+              <div className="flex justify-between mt-1"><span className="text-gray-600">বাকি:</span><span className="font-bold text-red-600">৳ {fmt(advanceLoan.outstanding ?? advanceLoan.principalAmount)}</span></div>
+              <div className="flex justify-between mt-1"><span className="text-gray-600">সাপ্তাহিক কর্তন:</span><span className="font-medium">৳ {fmt((advanceLoan as any).weeklyDeduction || 0)}</span></div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">তারিখ *</label>
+                <input required type="date" value={advDate} onChange={e => setAdvDate(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">পরিমাণ (৳) *</label>
+                <input required type="number" min="0.01" step="any" value={advAmount} onChange={e => setAdvAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Bank Account *</label>
+              <select required value={advBankId} onChange={e => setAdvBankId(e.target.value)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Account সিলেক্ট করুন</option>
+                {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">বিবরণ</label>
+              <input value={advDesc} onChange={e => setAdvDesc(e.target.value)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div className="flex justify-end gap-3 pt-1">
+              <button type="button" onClick={() => { setShowAdvance(false); setAdvanceLoan(null); }}
+                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm">Cancel</button>
+              <button type="submit" disabled={saving}
+                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm disabled:opacity-50">
+                {saving ? 'Saving…' : 'Advance Payment'}
+              </button>
+            </div>
+          </form>
         )}
       </Modal>
 

@@ -111,12 +111,12 @@ const computeSalary = (params: {
   daysInMonth: number;
   overtimeHours: number;
   eidBonus: number; allowances: number;
-  dailyMealCost: number; deductions: number; loanDeduction: number;
+  dailyMealCost: number; deductions: number; loanDeduction: number; weeklyLoanDeduction?: number;
 }) => {
   const { basicSalary, houseRent, medicalAllowance, transportAllowance,
           workingDays, presentDays, absentDays, daysInMonth,
           overtimeHours, eidBonus, allowances,
-          dailyMealCost, deductions, loanDeduction } = params;
+          dailyMealCost, deductions, loanDeduction, weeklyLoanDeduction = 0 } = params;
 
   // Per-day rate based on full calendar days in month
   const totalMonthly = basicSalary + houseRent + medicalAllowance + transportAllowance;
@@ -133,7 +133,7 @@ const computeSalary = (params: {
   const mealDeduction = dailyMealCost; // মোট খাবার খরচ সরাসরি
 
   const grossSalary    = earnedSalary + overtimeAmount + eidBonus + allowances;
-  const totalDeductions = mealDeduction + deductions + loanDeduction; // absent ইতিমধ্যে gross-এ reflect হয়েছে
+  const totalDeductions = mealDeduction + deductions + loanDeduction + weeklyLoanDeduction; // absent ইতিমধ্যে gross-এ reflect হয়েছে
   const netSalary      = Math.max(0, grossSalary - totalDeductions);
 
   const r = (v: number) => Math.round(v * 100) / 100;
@@ -208,7 +208,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       workingDays, presentDays, absentDays, halfDays, lateDays, leaveDays,
       overtimeHours,
       eidBonus, allowances, deductions, loanDeduction, loanId,
-      dailyMealCost, notes, status, paidDate,
+      dailyMealCost, notes, status, paidDate, weeklyLoanDeduction,
     } = req.body;
 
     const existing = await prisma.payslip.findFirst({
@@ -235,6 +235,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
     const allow   = Number(allowances)          || 0;
     const deduct  = Number(deductions)          || 0;
     const loanDed = Number(loanDeduction)       || 0;
+    const weeklyLoanDed = Number(weeklyLoanDeduction || 0);
     const mealCost= Number(dailyMealCost)       || 0;
     const dInMonth= getDaysInMonth(m, y);
 
@@ -243,7 +244,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       workingDays: wDays, presentDays: pDays, absentDays: aDays, daysInMonth: dInMonth,
       overtimeHours: otHours,
       eidBonus: eid, allowances: allow,
-      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed,
+      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed, weeklyLoanDeduction: weeklyLoanDed,
     });
 
     const payslipNumber = await getNextNumber();
@@ -284,7 +285,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       workingDays, presentDays, absentDays, halfDays, lateDays, leaveDays,
       overtimeHours,
       eidBonus, allowances, deductions, loanDeduction, loanId,
-      dailyMealCost, notes, status, paidDate,
+      dailyMealCost, notes, status, paidDate, weeklyLoanDeduction,
     } = req.body;
 
     const old = await prisma.payslip.findUnique({ where: { id } });
@@ -305,6 +306,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
     const allow    = Number(allowances)          || 0;
     const deduct   = Number(deductions)          || 0;
     const loanDed  = Number(loanDeduction)       || 0;
+    const weeklyLoanDed = Number(weeklyLoanDeduction || 0);
     const mealCost = Number(dailyMealCost)       || 0;
     const newLoanId= loanId ? Number(loanId) : null;
     const dInMonth = getDaysInMonth(old.month, old.year);
@@ -314,7 +316,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       workingDays: wDays, presentDays: pDays, absentDays: aDays, daysInMonth: dInMonth,
       overtimeHours: otHours,
       eidBonus: eid, allowances: allow,
-      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed,
+      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed, weeklyLoanDeduction: weeklyLoanDed,
     });
 
     const date = paidDate ? new Date(paidDate) : new Date();
@@ -376,13 +378,42 @@ export const generateBulk = async (req: AuthRequest, res: Response): Promise<voi
       const aDays    = att.absentDays;
 
       const dInMonth = getDaysInMonth(m, y);
-      const computed = computeSalary({
+      const baseComputed = computeSalary({
         basicSalary: emp.basicSalary, houseRent: emp.houseRent,
         medicalAllowance: emp.medicalAllowance, transportAllowance: emp.transportAllowance,
         workingDays: wDays, presentDays: pDays, absentDays: aDays, daysInMonth: dInMonth,
         overtimeHours: 0,
         eidBonus: 0, allowances: 0,
         dailyMealCost: emp.dailyMealCost, deductions: 0, loanDeduction: 0,
+      });
+
+      // Active loans with weekly deduction for this employee — auto-deduct from this month's salary
+      const weeklyLoans = await prisma.loan.findMany({
+        where: { employeeId: emp.id, status: { not: 'Paid' }, weeklyDeduction: { gt: 0 } },
+        orderBy: { id: 'asc' },
+      });
+
+      let remainingNet = baseComputed.netSalary;
+      let totalWeeklyDeduction = 0;
+      const repaymentCreations: { loan: any; deduct: number; newCarryover: number }[] = [];
+
+      for (const loan of weeklyLoans) {
+        if (remainingNet <= 0) break;
+        const dueThisMonth = Number(loan.weeklyDeduction) + Number(loan.weeklyCarryover || 0);
+        if (dueThisMonth <= 0) continue;
+        const deduct = Math.min(dueThisMonth, remainingNet);
+        remainingNet -= deduct;
+        totalWeeklyDeduction += deduct;
+        repaymentCreations.push({ loan, deduct, newCarryover: dueThisMonth - deduct });
+      }
+
+      const computed = computeSalary({
+        basicSalary: emp.basicSalary, houseRent: emp.houseRent,
+        medicalAllowance: emp.medicalAllowance, transportAllowance: emp.transportAllowance,
+        workingDays: wDays, presentDays: pDays, absentDays: aDays, daysInMonth: dInMonth,
+        overtimeHours: 0,
+        eidBonus: 0, allowances: 0,
+        dailyMealCost: emp.dailyMealCost, deductions: 0, loanDeduction: 0, weeklyLoanDeduction: totalWeeklyDeduction,
       });
 
       const payslipNumber = await getNextNumber();
@@ -396,9 +427,28 @@ export const generateBulk = async (req: AuthRequest, res: Response): Promise<voi
           overtimeRate: computed.overtimeRate,
           mealDeduction: computed.mealDeduction, absentDeduction: computed.absentDeduction,
           grossSalary: computed.grossSalary, totalDeductions: computed.totalDeductions, netSalary: computed.netSalary,
+          loanDeduction: totalWeeklyDeduction,
           status: 'Draft',
         },
       });
+
+      // Create LoanRepayment records (dated this month) + carry over any unpaid portion
+      const date = new Date();
+      for (const { loan, deduct, newCarryover } of repaymentCreations) {
+        if (deduct <= 0) continue;
+        const repaymentNumber = await getNextRepaymentNumber();
+        await prisma.loanRepayment.create({
+          data: { repaymentNumber, loanId: loan.id, payslipId: ps.id, date, amount: deduct, principal: deduct, interest: 0, description: 'সাপ্তাহিক লোন কর্তন' },
+        });
+        await prisma.loan.update({ where: { id: loan.id }, data: { weeklyCarryover: newCarryover } });
+        await recalcLoanStatus(loan.id);
+      }
+
+      // Link primary loan to payslip
+      if (repaymentCreations.length > 0) {
+        await prisma.payslip.update({ where: { id: ps.id }, data: { loanId: repaymentCreations[0].loan.id } });
+      }
+
       created.push(ps);
     }
 

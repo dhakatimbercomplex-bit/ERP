@@ -1,0 +1,31 @@
+# Dependencies (rebuilt on Vercel's build servers)
+node_modules/
+
+# Build output (rebuilt on Vercel's build servers)
+frontend/build/
+backend/dist/
+
+# Local-only / sensitive
+.env
+.env.local
+.env.production
+backend/.env
+
+# Uploads & local data
+uploads/
+backend/uploads/
+LOGO/
+
+# Git / OS
+.git/
+.gitignore
+.gitattributes
+.vercelignore
+.claude/
+*.log
+Thumbs.db
+
+# Archives
+*.zip
+*.rar
+*.dump

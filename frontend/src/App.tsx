@@ -8,6 +8,7 @@ import Settings from './pages/settings/Settings';
 import BankAccounts from './pages/banking/BankAccounts';
 import BankAccountStatement from './pages/banking/BankAccountStatement';
 import Documents from './pages/documents/Documents';
+import ImageGallery from './pages/images/ImageGallery';
 import Receipts from './pages/banking/Receipts';
 import Payments from './pages/banking/Payments';
 import Transfers from './pages/banking/Transfers';
@@ -81,6 +82,7 @@ function AppRoutes() {
         <Route path="expenses" element={<Expenses />} />
         <Route path="loans" element={<Loans />} />
         <Route path="documents" element={<Documents />} />
+        <Route path="images" element={<ImageGallery />} />
         <Route path="accounts" element={<Accounts />} />
         <Route path="journal-entries" element={<JournalEntries />} />
         <Route path="reports" element={<Reports />} />

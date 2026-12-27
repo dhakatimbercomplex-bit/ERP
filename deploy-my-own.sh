@@ -11,8 +11,9 @@ set -e
 # ============================================================
 # 📝 তোমার সার্ভারের তথ্য (নিচে বদলাও)
 # ============================================================
-SERVER_IP="CHANGE_ME"                    # তোমার সার্ভারের IP
+SERVER_IP="CHANGE_ME"                    # Hostinger VPS IP
 SERVER_USER="root"
+SUBDOMAIN="erp.yourdomain.com"           # তোমার সাবডোমেইন
 DEPLOY_PATH="/var/www/my-accounting"
 BACKUP_DIR="/var/backups/my-accounting"
 DB_NAME="my_company_db"
@@ -44,8 +45,16 @@ ssh ${SERVER_USER}@${SERVER_IP} << EOF
 EOF
 
 echo -e "\033[0;32m[3/4] নতুন ফাইল পাঠাচ্ছি...\033[0m"
-rsync -avz --delete frontend/build/ ${SERVER_USER}@${SERVER_IP}:$DEPLOY_PATH/frontend/build/
-rsync -avz --delete backend/dist/ ${SERVER_USER}@${SERVER_IP}:$DEPLOY_PATH/backend/dist/
+# tar + scp দিয়ে (Windows-এ rsync থাকে না)
+tar -czf frontend-build.tar.gz -C frontend build/
+scp frontend-build.tar.gz ${SERVER_USER}@${SERVER_IP}:$DEPLOY_PATH/frontend/
+ssh ${SERVER_USER}@${SERVER_IP} "cd $DEPLOY_PATH/frontend && rm -rf build && tar -xzf frontend-build.tar.gz && rm frontend-build.tar.gz"
+rm -f frontend-build.tar.gz
+
+tar -czf backend-dist.tar.gz -C backend dist/
+scp backend-dist.tar.gz ${SERVER_USER}@${SERVER_IP}:$DEPLOY_PATH/backend/
+ssh ${SERVER_USER}@${SERVER_IP} "cd $DEPLOY_PATH/backend && rm -rf dist && tar -xzf backend-dist.tar.gz && rm backend-dist.tar.gz"
+rm -f backend-dist.tar.gz
 
 echo -e "\033[0;32m[4/4] মাইগ্রেশন ও রিস্টার্ট...\033[0m"
 ssh ${SERVER_USER}@${SERVER_IP} << EOF
@@ -56,6 +65,6 @@ ssh ${SERVER_USER}@${SERVER_IP} << EOF
 EOF
 
 echo -e "\033[1;32m========================================\033[0m"
-echo -e "\033[1;32m ডিপ্লয় সম্পন্ন! http://${SERVER_IP} \033[0m"
+echo -e "\033[1;32m ডিপ্লয় সম্পন্ন! http://${SUBDOMAIN} \033[0m"
 echo -e "\033[1;32m ব্যাকআপ: $BACKUP_DIR/$DATE \033[0m"
 echo -e "\033[1;32m========================================\033[0m"

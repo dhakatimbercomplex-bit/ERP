@@ -542,14 +542,14 @@ const PurchaseInvoices: React.FC = () => {
                   {viewing.attachmentPath.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
                     <div className="relative">
                       <img
-                        src={`${API_BASE_URL}${viewing.attachmentPath}`}
+                        src={viewing.attachmentPath}
                         alt={viewing.attachmentName}
                         className="w-full max-h-72 object-contain rounded-xl border border-gray-200 cursor-zoom-in bg-gray-50"
-                        onClick={() => setLightbox(`${API_BASE_URL}${viewing.attachmentPath}`)}
+                        onClick={() => setLightbox(viewing.attachmentPath)}
                       />
                       <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
-                          onClick={() => window.open(`${API_BASE_URL}${viewing.attachmentPath}`, '_blank')}
+                          onClick={() => window.open(viewing.attachmentPath, '_blank')}
                           className="px-2 py-1 bg-white text-xs text-gray-700 rounded-lg shadow border border-gray-200 hover:bg-gray-50">
                           🔍 বড় দেখুন
                         </button>

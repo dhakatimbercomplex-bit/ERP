@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import api from '../../api/axios';
+import React, { useEffect, useState, useRef } from 'react';
+import api, { API_BASE_URL } from '../../api/axios';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
@@ -82,6 +82,11 @@ const Expenses: React.FC = () => {
   const [filterFrom,   setFilterFrom]   = useState('');
   const [filterTo,     setFilterTo]     = useState('');
   const [search,       setSearch]       = useState('');
+  const [viewModal,    setViewModal]    = useState(false);
+  const [viewing,      setViewing]      = useState<any>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
 
   // ── Category Management ─────────────────────────────────────
   const [categories,   setCategories]   = useState<string[]>(loadCategories);
@@ -173,6 +178,31 @@ const Expenses: React.FC = () => {
       setModal(false); load();
     } catch (err: any) { alert(err.response?.data?.message || 'Error'); }
     finally { setSaving(false); }
+  };
+
+  const openView = (e: any) => { setViewing(e); setViewModal(true); };
+
+  const handleAttachmentUpload = async (file: File) => {
+    if (!viewing) return;
+    setUploadingAttachment(true);
+    try {
+      const fd = new FormData();
+      fd.append('attachment', file);
+      const res = await api.post(`/expenses/${viewing.id}/attachment`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setViewing((prev: any) => ({ ...prev, attachmentName: res.data.attachmentName, attachmentPath: res.data.attachmentPath }));
+      load();
+    } catch (e: any) {
+      alert(e.response?.data?.message || 'Upload failed');
+    } finally { setUploadingAttachment(false); }
+  };
+
+  const handleAttachmentDelete = async () => {
+    if (!viewing || !window.confirm('Attachment মুছে ফেলবেন?')) return;
+    await api.delete(`/expenses/${viewing.id}/attachment`);
+    setViewing((prev: any) => ({ ...prev, attachmentName: null, attachmentPath: null }));
+    load();
   };
 
   // Filtered
@@ -308,6 +338,13 @@ const Expenses: React.FC = () => {
                 <td className="px-4 py-3 font-semibold text-red-600">{fmt(exp.amount)}</td>
                 <td className="px-4 py-3">
                   <div className="flex gap-1">
+                    <button onClick={() => openView(exp)} title="View"
+                      className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    </button>
                     <button onClick={() => openEdit(exp)} title="Edit"
                       className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -490,6 +527,133 @@ const Expenses: React.FC = () => {
         onConfirm={() => deleteId && api.delete(`/expenses/${deleteId}`).then(load)}
         title="Delete Expense" message="Are you sure you want to delete this expense?"
       />
+
+      {/* ── View Modal ────────────────────────────────────────── */}
+      <Modal isOpen={viewModal} onClose={() => setViewModal(false)} title={`Expense — ${viewing?.expenseNumber || ''}`} size="lg">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Expense #</p>
+              <p className="font-semibold text-gray-800">{viewing?.expenseNumber}</p>
+            </div>
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Date</p>
+              <p className="font-semibold text-gray-800">{viewing?.date ? fmtDate(viewing.date) : '-'}</p>
+            </div>
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Category</p>
+              <p className="font-semibold text-gray-800">{viewing?.category || '-'}</p>
+            </div>
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Bank Account</p>
+              <p className="font-semibold text-gray-800">{viewing?.bankAccount?.name || '-'}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Paid To</p>
+              <p className="font-semibold text-gray-800">{viewing?.paidTo || '-'}</p>
+            </div>
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Amount</p>
+              <p className="font-bold text-red-600">{fmt(Number(viewing?.amount || 0))}</p>
+            </div>
+          </div>
+          {viewing?.description && (
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Description</p>
+              <p className="text-sm text-gray-700">{viewing.description}</p>
+            </div>
+          )}
+          {viewing?.reference && (
+            <div className="bg-white p-3 rounded-lg border border-gray-100">
+              <p className="text-xs text-gray-400 mb-1">Reference</p>
+              <p className="text-sm text-gray-700">{viewing.reference}</p>
+            </div>
+          )}
+
+          {/* Attachment Section */}
+          <div className="border-t pt-4">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-gray-700">📎 Attachment</p>
+              {!viewing.attachmentPath && (
+                <button
+                  onClick={() => attachInputRef.current?.click()}
+                  disabled={uploadingAttachment}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
+                  {uploadingAttachment ? 'Uploading…' : '+ ফাইল যোগ করুন'}
+                </button>
+              )}
+              <input ref={attachInputRef} type="file" accept="image/*,.pdf,.doc,.docx" className="hidden"
+                onChange={e => e.target.files?.[0] && handleAttachmentUpload(e.target.files[0])} />
+            </div>
+
+            {viewing.attachmentPath ? (
+              <div className="relative group">
+                {viewing.attachmentPath.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
+                  <div className="relative">
+                    <img
+                      src={viewing.attachmentPath}
+                      alt={viewing.attachmentName}
+                      className="w-full max-h-72 object-contain rounded-xl border border-gray-200 cursor-zoom-in bg-gray-50"
+                      onClick={() => setLightbox(viewing.attachmentPath)}
+                    />
+                    <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={() => window.open(viewing.attachmentPath, '_blank')}
+                        className="px-2 py-1 bg-white text-xs text-gray-700 rounded-lg shadow border border-gray-200 hover:bg-gray-50">
+                        🔍 বড় দেখুন
+                      </button>
+                      <button
+                        onClick={() => attachInputRef.current?.click()}
+                        className="px-2 py-1 bg-white text-xs text-red-600 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                        🔄 Change
+                      </button>
+                      <button
+                        onClick={handleAttachmentDelete}
+                        className="px-2 py-1 bg-white text-xs text-red-500 rounded-lg shadow border border-gray-200 hover:bg-red-50">
+                        🗑 Delete
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1 text-center">{viewing.attachmentName}</p>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                    <span className="text-2xl">📄</span>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-gray-800">{viewing.attachmentName}</p>
+                      <p className="text-xs text-gray-400">Document</p>
+                    </div>
+                    <div className="flex gap-1">
+                      <button onClick={() => window.open(`${API_BASE_URL}${viewing.attachmentPath}`, '_blank')}
+                        className="px-2 py-1 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Open</button>
+                      <button onClick={handleAttachmentDelete}
+                        className="px-2 py-1 text-xs text-red-500 border border-red-200 rounded-lg hover:bg-red-50">Delete</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                onClick={() => attachInputRef.current?.click()}
+                className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center cursor-pointer hover:border-red-300 hover:bg-red-50 transition-colors">
+                <p className="text-2xl mb-1">🖼️</p>
+                <p className="text-sm text-gray-500">কোনো ফাইল নেই। দინ ক্লিক করে আপলোড করুন।</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      {/* Lightbox */}
+      {lightbox && (
+        <Modal isOpen={!!lightbox} onClose={() => setLightbox(null)} title="Attachment Preview" size="xl">
+          <div className="flex justify-center items-center h-full bg-black/90 p-4">
+            <img src={lightbox} alt="preview" className="max-w-full max-h-full object-contain" />
+          </div>
+        </Modal>
+      )}
+
     </div>
   );
 };

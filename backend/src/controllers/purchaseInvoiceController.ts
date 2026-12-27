@@ -4,21 +4,11 @@ import { getBranchFilter, getCreateBranchId } from '../utils/branchFilter';
 import prisma from '../lib/prisma';
 import multer from 'multer';
 import path from 'path';
-import fs from 'fs';
+import { supabase } from '../lib/supabase';
 
-const invoiceStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    const dir = path.join(process.cwd(), 'uploads', 'invoices');
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
-  filename: (_req, file, cb) => {
-    const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, unique + path.extname(file.originalname));
-  },
-});
+const storage = multer.memoryStorage();
 export const uploadMiddleware = multer({
-  storage: invoiceStorage,
+  storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
   fileFilter: (_req, file, cb) => {
     const allowed = /jpeg|jpg|png|gif|webp|pdf/;
@@ -217,16 +207,32 @@ export const uploadAttachment = async (req: AuthRequest, res: Response): Promise
 
     // Delete old attachment if exists
     const existing = await prisma.purchaseInvoice.findUnique({ where: { id } });
-    if (existing?.attachmentPath) {
-      const oldPath = path.join(process.cwd(), 'uploads', 'invoices', path.basename(existing.attachmentPath));
-      if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+    if (existing?.attachmentPath && !existing.attachmentPath.startsWith('http')) {
+      const parts = existing.attachmentPath.split('/');
+      const fileName = parts[parts.length - 1];
+      await supabase.storage.from('uploads').remove([`invoices/${fileName}`]);
     }
+
+    const fileExt = path.extname(req.file.originalname);
+    const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('uploads')
+      .upload(`invoices/${fileName}`, req.file.buffer, {
+        contentType: req.file.mimetype,
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: publicUrlData } = supabase.storage
+      .from('uploads')
+      .getPublicUrl(`invoices/${fileName}`);
 
     const invoice = await prisma.purchaseInvoice.update({
       where: { id },
       data: {
         attachmentName: req.file.originalname,
-        attachmentPath: `/uploads/invoices/${req.file.filename}`,
+        attachmentPath: publicUrlData.publicUrl,
       },
     });
     res.json({ attachmentName: invoice.attachmentName, attachmentPath: invoice.attachmentPath });
@@ -240,8 +246,12 @@ export const deleteAttachment = async (req: AuthRequest, res: Response): Promise
     if (!invoice) { res.status(404).json({ message: 'Not found' }); return; }
 
     if (invoice.attachmentPath) {
-      const filePath = path.join(process.cwd(), 'uploads', 'invoices', path.basename(invoice.attachmentPath));
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      const urlParts = invoice.attachmentPath.split('/');
+      const bucketIndex = urlParts.indexOf('uploads');
+      if (bucketIndex !== -1) {
+        const filePath = urlParts.slice(bucketIndex + 1).join('/');
+        await supabase.storage.from('uploads').remove([filePath]);
+      }
     }
     await prisma.purchaseInvoice.update({
       where: { id },

@@ -1,9 +1,9 @@
 import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaLibSql } from '@prisma/adapter-libsql';
 import bcrypt from 'bcryptjs';
 
-const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/my_company_db?schema=public';
-const adapter = new PrismaPg({ connectionString });
+const connectionString = process.env.DATABASE_URL || 'libsql://localhost:5432/my_company_db';
+const adapter = new PrismaLibSql({ url: connectionString });
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
@@ -51,13 +51,18 @@ async function main() {
   console.log('Branch created:', branch.name);
 
   // Default bank accounts
-  await prisma.bankAccount.createMany({
-    data: [
-      { name: 'Cash in Hand', type: 'Cash', openingBalance: 0, currentBalance: 0 },
-      { name: 'Main Bank Account', type: 'Bank', bankName: 'Your Bank', openingBalance: 0, currentBalance: 0 },
-    ],
-    skipDuplicates: true,
-  });
+  const existingCash = await prisma.bankAccount.findFirst({ where: { name: 'Cash in Hand' } });
+  if (!existingCash) {
+    await prisma.bankAccount.create({
+      data: { name: 'Cash in Hand', type: 'Cash', openingBalance: 0, currentBalance: 0 },
+    });
+  }
+  const existingBank = await prisma.bankAccount.findFirst({ where: { name: 'Main Bank Account' } });
+  if (!existingBank) {
+    await prisma.bankAccount.create({
+      data: { name: 'Main Bank Account', type: 'Bank', bankName: 'Your Bank', openingBalance: 0, currentBalance: 0 },
+    });
+  }
   console.log('Bank accounts created');
 }
 

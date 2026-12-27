@@ -3,31 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
 }
 
-enum Role {
-  ADMIN
-  MANAGER
-  ACCOUNTANT
-  VIEWER
-}
-
-enum InvoiceStatus {
-  DRAFT
-  SENT
-  PAID
-  PARTIAL
-  OVERDUE
-  CANCELLED
-}
-
-enum OrderStatus {
-  DRAFT
-  CONFIRMED
-  DELIVERED
-  CANCELLED
-}
 
 model Branch {
   id        Int      @id @default(autoincrement())
@@ -72,7 +50,7 @@ model User {
   name      String
   email     String   @unique
   password  String
-  role      Role     @default(ACCOUNTANT)
+  role      String   @default("ACCOUNTANT")
   isActive  Boolean  @default(true)
   branchId  Int?
   branch    Branch?  @relation(fields: [branchId], references: [id])
@@ -176,6 +154,8 @@ model Expense {
   bankAccount     BankAccount @relation(fields: [bankAccountId], references: [id])
   paidTo          String?
   reference       String?
+  attachmentName  String?
+  attachmentPath  String?
   branchId        Int         @default(1)
   branch          Branch      @relation(fields: [branchId], references: [id])
   createdAt       DateTime    @default(now())
@@ -281,6 +261,8 @@ model InventoryItem {
   currentStock  Float    @default(0)
   minStockLevel Float    @default(0)
   isActive      Boolean  @default(true)
+  attachmentName String?
+  attachmentPath String?
   branchId      Int      @default(1)
   branch        Branch   @relation(fields: [branchId], references: [id])
   createdAt     DateTime @default(now())
@@ -337,7 +319,7 @@ model SalesOrder {
   date        DateTime
   customerId  Int
   customer    Customer    @relation(fields: [customerId], references: [id])
-  status      OrderStatus @default(DRAFT)
+  status      String       @default("DRAFT")
   subtotal    Float       @default(0)
   tax         Float       @default(0)
   discount    Float       @default(0)
@@ -352,6 +334,9 @@ model SalesOrder {
   invoices           SalesInvoice[]
   deliveryNotes      DeliveryNote[]
   deliveryNoteOrders DeliveryNoteOrder[]
+  documents          Document[]
+  attachmentName     String?
+  attachmentPath     String?
 }
 
 model SalesOrderItem {
@@ -376,7 +361,7 @@ model SalesInvoice {
   customer      Customer      @relation(fields: [customerId], references: [id])
   orderId       Int?
   order         SalesOrder?   @relation(fields: [orderId], references: [id])
-  status        InvoiceStatus @default(DRAFT)
+  status        String @default("DRAFT")
   subtotal      Float         @default(0)
   tax           Float         @default(0)
   discount      Float         @default(0)
@@ -450,7 +435,7 @@ model PurchaseInvoice {
   dueDate               DateTime?
   supplierId            Int
   supplier              Supplier      @relation(fields: [supplierId], references: [id])
-  status                InvoiceStatus @default(DRAFT)
+  status                String        @default("DRAFT")
   subtotal              Float         @default(0)
   tax                   Float         @default(0)
   discount              Float         @default(0)
@@ -559,6 +544,8 @@ model Employee {
   dailyMealCost       Float    @default(0)
   overtimeRatePerHour Float    @default(0)
   isActive            Boolean  @default(true)
+  attachmentName      String?
+  attachmentPath      String?
   branchId            Int      @default(1)
   branch              Branch   @relation(fields: [branchId], references: [id])
   createdAt           DateTime @default(now())
@@ -667,7 +654,7 @@ model PurchaseOrder {
   expectedDate DateTime?
   supplierId   Int
   supplier     Supplier            @relation(fields: [supplierId], references: [id])
-  status       OrderStatus         @default(DRAFT)
+  status       String         @default("DRAFT")
   subtotal     Float               @default(0)
   tax          Float               @default(0)
   discount     Float               @default(0)
@@ -773,6 +760,8 @@ model Loan {
   employee        Employee?     @relation(fields: [employeeId], references: [id])
   principalAmount Float
   interestRate    Float         @default(0)
+  weeklyDeduction  Float         @default(0)
+  weeklyCarryover  Float         @default(0)
   startDate       DateTime
   dueDate         DateTime?
   bankAccountId   Int
@@ -852,6 +841,9 @@ model Document {
   fileType   String
   fileSize   Int
   filePath   String
+  type       String?
+  orderId    Int?
+  order      SalesOrder?     @relation(fields: [orderId], references: [id])
   folderId   Int?
   folder     DocumentFolder? @relation(fields: [folderId], references: [id])
   notes      String?
