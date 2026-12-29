@@ -29,12 +29,13 @@ import FixedAssets from './pages/assets/FixedAssets';
 import DepreciationEntries from './pages/assets/DepreciationEntries';
 import JournalEntries from './pages/accounting/JournalEntries';
 import Reports from './pages/reports/Reports';
-import Employees from './pages/employees/Employees';
+import DailyTransactions from './pages/banking/DailyTransactions';
 import Payslips from './pages/employees/Payslips';
 import Salary from './pages/employees/Salary';
 import Attendance from './pages/employees/Attendance';
 import AdvancePayments from './pages/employees/AdvancePayments';
 import LeaveReport from './pages/employees/LeaveReport';
+import Employees from './pages/employees/Employees';
 import EmployeeProfile from './pages/employees/EmployeeProfile';
 import EmployeeLoans from './pages/employees/EmployeeLoans';
 import EmployeeDocuments from './pages/employees/EmployeeDocuments';
@@ -64,6 +65,7 @@ function AppRoutes() {
         <Route index element={<Dashboard />} />
         <Route path="settings" element={<Settings />} />
         <Route path="bank-accounts" element={<BankAccounts />} />
+        <Route path="daily-transactions" element={<DailyTransactions />} />
         <Route path="bank-accounts/:id" element={<BankAccountStatement />} />
         <Route path="receipts" element={<Receipts />} />
         <Route path="payments" element={<Payments />} />
