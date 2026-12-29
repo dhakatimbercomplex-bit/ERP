@@ -36,11 +36,6 @@ const menuGroups: MenuGroup[] = [
     group: 'Payroll',
     items: [
       { label: 'Employees', path: '/employees', icon: <EmployeeIcon /> },
-      { label: 'Attendance', path: '/attendance', icon: <AttendanceIcon /> },
-      { label: 'Advance / Loan', path: '/employee-loans', icon: <LoanIcon /> },
-      { label: 'Overtime', path: '/overtime', icon: <ClockIcon /> },
-      { label: 'Payslips', path: '/payslips', icon: <PayslipIcon /> },
-      { label: 'Salary Sheet', path: '/salary', icon: <SalaryCalcIcon /> },
     ],
   },
   {
