@@ -43,9 +43,6 @@ const menuGroups: MenuGroup[] = [
       { label: 'Payslips', path: '/payslips', icon: <PayslipIcon /> },
       { label: 'Salary Sheet', path: '/salary', icon: <SalaryCalcIcon /> },
       { label: 'Documents', path: '/employee-documents', icon: <DocumentIcon /> },
-      { label: 'Performance', path: '/performance', icon: <StarIcon /> },
-      { label: 'Training & Skills', path: '/training', icon: <AcademicIcon /> },
-      { label: 'Termination', path: '/termination', icon: <UserMinusIcon /> },
     ],
   },
   {
