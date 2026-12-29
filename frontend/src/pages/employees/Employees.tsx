@@ -89,6 +89,31 @@ const Employees: React.FC = () => {
     }
   }, [searchParams]);
 
+  const [salarySummary, setSalarySummary] = useState<Map<number, {
+    totalPresent: number; overtime: number; weeklyTk: number; payable: number;
+    remainingLoan: number; absenceCount: number; advanceGiven: number; dueSalary: number;
+  }>>(new Map());
+
+  useEffect(() => {
+    api.get('/payslips/salary-summary').then(r => {
+      const map = new Map<number, {
+        totalPresent: number; overtime: number; weeklyTk: number; payable: number;
+        remainingLoan: number; absenceCount: number; advanceGiven: number; dueSalary: number;
+      }>();
+      (r.data || []).forEach((row: any) => map.set(row.employeeId, {
+        totalPresent:  row.totalPresent   || 0,
+        overtime:      row.overtime       || 0,
+        weeklyTk:      row.weeklyTk       || 0,
+        payable:       row.payable        || 0,
+        remainingLoan: row.remainingLoan  || 0,
+        absenceCount:  row.absenceCount   || 0,
+        advanceGiven:  row.advanceGiven   || 0,
+        dueSalary:     row.dueSalary      || 0,
+      }));
+      setSalarySummary(map);
+    }).catch(() => {});
+  }, []);
+
   // Load payslips + payment history for the selected employee
   const loadPayslips = useCallback(async (empId: number) => {
     setPayLoading(true);
@@ -286,14 +311,14 @@ const Employees: React.FC = () => {
         <table className="w-full text-sm">
           <thead className="bg-gray-50 border-b border-gray-100">
             <tr>
-              {['Code','Name','Designation','Department','Phone','Joining Date','Basic Salary','Status','Actions'].map(h => (
+              {['Code','Name','Designation','Department','Phone','Joining Date','Basic Salary','Status','Actions','Total Hajira','Overtime','Weekly TK','Payable Salary','Remaining Loan','Absence','Advance Given','Due'].map(h => (
                 <th key={h} className="text-left px-4 py-3 font-semibold text-gray-600 whitespace-nowrap">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
             {filtered.length === 0 ? (
-              <tr><td colSpan={9} className="text-center py-12 text-gray-400">No employees found.</td></tr>
+              <tr><td colSpan={17} className="text-center py-12 text-gray-400">No employees found.</td></tr>
             ) : filtered.map(emp => (
               <tr key={emp.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 font-medium text-gray-500">{emp.code}</td>
@@ -352,6 +377,28 @@ const Employees: React.FC = () => {
                     </button>
                   </div>
                 </td>
+                {(() => {
+                  const ss = salarySummary.get(emp.id) || {
+                    totalPresent: 0, overtime: 0, weeklyTk: 0, payable: 0,
+                    remainingLoan: 0, absenceCount: 0, advanceGiven: 0, dueSalary: 0,
+                  };
+                  return (
+                    <>
+                      <td className="px-4 py-3 text-gray-700 text-center">{ss.totalPresent}</td>
+                      <td className="px-4 py-3 text-gray-700 text-center">{ss.overtime}h</td>
+                      <td className="px-4 py-3 text-gray-700 text-center">{ss.weeklyTk > 0 ? fmt(ss.weeklyTk) : '-'}</td>
+                      <td className="px-4 py-3 font-semibold text-gray-800 text-center">{ss.payable > 0 ? fmt(ss.payable) : '-'}</td>
+                      <td className={`px-4 py-3 text-center ${ss.remainingLoan > 0 ? 'text-red-600 font-semibold' : 'text-gray-400'}`}>
+                        {ss.remainingLoan > 0 ? fmt(ss.remainingLoan) : '—'}
+                      </td>
+                      <td className={`px-4 py-3 text-center ${ss.absenceCount > 0 ? 'text-orange-600' : 'text-gray-400'}`}>
+                        {ss.absenceCount}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 text-center">{ss.advanceGiven > 0 ? fmt(ss.advanceGiven) : '-'}</td>
+                      <td className="px-4 py-3 text-blue-700 text-center">{ss.dueSalary > 0 ? fmt(ss.dueSalary) : '-'}</td>
+                    </>
+                  );
+                })()}
               </tr>
             ))}
           </tbody>
@@ -362,7 +409,7 @@ const Employees: React.FC = () => {
                   মোট ({filtered.length} জন কর্মচারী)
                 </td>
                 <td className="px-4 py-3 text-base font-bold text-red-700">{fmt(filteredTotalSalary)}</td>
-                <td colSpan={2} />
+                <td colSpan={10} />
               </tr>
             </tfoot>
           )}

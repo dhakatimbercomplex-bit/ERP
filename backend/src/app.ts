@@ -1,6 +1,6 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 
 import authRoutes from './routes/auth';
 import dashboardRoutes from './routes/dashboard';
@@ -34,8 +34,6 @@ import loanRoutes from './routes/loans';
 import documentRoutes from './routes/documents';
 import branchRoutes from './routes/branches';
 import attendanceRoutes from './routes/attendance';
-
-dotenv.config();
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';

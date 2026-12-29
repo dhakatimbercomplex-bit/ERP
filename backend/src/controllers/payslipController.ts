@@ -94,14 +94,14 @@ const calcFromAttendance = async (employeeId: number, month: number, year: numbe
 
 /**
  * Overtime formula (standard BD factory):
- *   hourlyRate  = basicSalary / daysInMonth / 11
+ *   hourlyRate  = basicSalary / daysInMonth / 8
  *   overtimeAmount = hourlyRate × overtimeHours × 2
  *
- * 11 = দৈনিক কর্মঘণ্টা, 2 = OT multiplier (double)
+ * 8 = দৈনিক কর্মঘণ্টা, 2 = OT multiplier (double)
  */
 const calcOvertimeRate = (basicSalary: number, daysInMonth: number): number => {
   if (daysInMonth <= 0) return 0;
-  return basicSalary / daysInMonth / 11;
+  return basicSalary / daysInMonth / 8;
 };
 
 /** Compute all salary fields from inputs */
@@ -399,7 +399,14 @@ export const generateBulk = async (req: AuthRequest, res: Response): Promise<voi
 
       for (const loan of weeklyLoans) {
         if (remainingNet <= 0) break;
-        const dueThisMonth = Number(loan.weeklyDeduction) + Number(loan.weeklyCarryover || 0);
+        // Carryover লোনের বাকি (outstanding) থেকে বেশি বাড়বে না — নাহলে পরের মাসে কর্তন বেতনের চেয়ে বেশি হয়ে যাবে
+        const agg = await prisma.loanRepayment.aggregate({
+          where: { loanId: loan.id },
+          _sum: { principal: true },
+        });
+        const paidSoFar = agg._sum?.principal || 0;
+        const outstanding = Math.max(0, Number(loan.principalAmount) - paidSoFar);
+        const dueThisMonth = Math.min(Number(loan.weeklyDeduction) + Number(loan.weeklyCarryover || 0), outstanding);
         if (dueThisMonth <= 0) continue;
         const deduct = Math.min(dueThisMonth, remainingNet);
         remainingNet -= deduct;
@@ -456,12 +463,152 @@ export const generateBulk = async (req: AuthRequest, res: Response): Promise<voi
   } catch (error) { res.status(500).json({ message: 'Server error', error }); }
 };
 
+/** Outstanding loan balance per employee (Active/Partial loans) */
+export const getLoanBalance = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const qEmp = req.query.employeeId ? Number(req.query.employeeId) : null;
+    const where: any = { status: { not: 'Paid' }, employeeId: { not: null } };
+    if (qEmp) where.employeeId = qEmp;
+    const loans = await prisma.loan.findMany({
+      where,
+      include: { repayments: { select: { principal: true } } },
+    });
+    const byEmp = new Map<number, number>();
+    for (const l of loans) {
+      const paid = l.repayments.reduce((s: number, r: any) => s + Number(r.principal || 0), 0);
+      const bal = Math.max(0, Number(l.principalAmount) - paid);
+      byEmp.set(l.employeeId as number, (byEmp.get(l.employeeId as number) || 0) + bal);
+    }
+    res.json([...byEmp.entries()].map(([employeeId, balance]) => ({ employeeId, balance })));
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
 /** Load attendance summary for a given employee + month, to pre-fill payslip form */
 export const getAttendanceSummary = async (req: Request, res: Response): Promise<void> => {
   try {
     const { employeeId, month, year } = req.query;
     const att = await calcFromAttendance(Number(employeeId), Number(month), Number(year));
     res.json({ ...att, workingDays: att.workingDays || getDaysInMonth(Number(month), Number(year)) });
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
+/** Per-employee salary summary: total present days, overtime hours, weekly loan deduction, and payable (net) salary for the current month */
+export const getSalarySummary = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const branchFilter = getBranchFilter(req);
+    const now = new Date();
+    const month = req.query.month ? Number(req.query.month) : now.getMonth() + 1;
+    const year  = req.query.year  ? Number(req.query.year)  : now.getFullYear();
+
+    const employees = await prisma.employee.findMany({
+      where: { isActive: true, ...branchFilter },
+      select: {
+        id: true, basicSalary: true, houseRent: true,
+        medicalAllowance: true, transportAllowance: true, dailyMealCost: true,
+      },
+    });
+
+    // Attendance totals: sum across all records
+    const attAgg = await prisma.attendance.groupBy({
+      by: ['employeeId'],
+      where: {
+        date: { gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) },
+      },
+      _sum: { overtimeHours: true },
+      _count: true,
+    });
+    // Status-based counts
+    const presentCounts = await prisma.attendance.groupBy({
+      by: ['employeeId', 'status'],
+      where: { date: { gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) } },
+      _count: true,
+    });
+    const presentMap = new Map<number, number>();
+    const absenceMap = new Map<number, number>();
+    for (const row of presentCounts) {
+      const c = row._count || 0;
+      if (row.status === 'Present' || row.status === 'Late' || row.status === 'Leave' || row.status === 'Holiday') {
+        presentMap.set(row.employeeId, (presentMap.get(row.employeeId) || 0) + c);
+      } else if (row.status === 'HalfDay') {
+        presentMap.set(row.employeeId, (presentMap.get(row.employeeId) || 0) + c * 0.5);
+      }
+      if (row.status === 'Absent' || row.status === 'Leave') {
+        absenceMap.set(row.employeeId, (absenceMap.get(row.employeeId) || 0) + c);
+      }
+    }
+    const otMap = new Map<number, number>();
+    for (const row of attAgg) {
+      otMap.set(row.employeeId, row._sum.overtimeHours || 0);
+    }
+
+    // Active loans with repayments → weekly deduction + remaining balance
+    const activeLoans = await prisma.loan.findMany({
+      where: { status: { not: 'Paid' }, employeeId: { not: null }, ...branchFilter },
+      select: {
+        id: true, employeeId: true, weeklyDeduction: true, principalAmount: true,
+        repayments: { select: { principal: true } },
+      },
+    });
+    const loanMap = new Map<number, number>();
+    const remainingLoanMap = new Map<number, number>();
+    for (const l of activeLoans) {
+      const paid = l.repayments.reduce((s: number, r: any) => s + Number(r.principal || 0), 0);
+      const bal = Math.max(0, Number(l.principalAmount) - paid);
+      const empId = l.employeeId as number;
+      loanMap.set(empId, (loanMap.get(empId) || 0) + Number(l.weeklyDeduction || 0));
+      remainingLoanMap.set(empId, (remainingLoanMap.get(empId) || 0) + bal);
+    }
+
+    // All loans (advanceGiven = total principalAmount regardless of status)
+    const allLoans = await prisma.loan.findMany({
+      where: { employeeId: { not: null }, ...branchFilter },
+      select: { employeeId: true, principalAmount: true },
+    });
+    const advanceMap = new Map<number, number>();
+    for (const l of allLoans) {
+      const empId = l.employeeId as number;
+      advanceMap.set(empId, (advanceMap.get(empId) || 0) + Number(l.principalAmount || 0));
+    }
+
+    // Payslip net salary for the requested month/year
+    const payslips = await prisma.payslip.findMany({
+      where: { month, year },
+      select: { employeeId: true, netSalary: true, loanDeduction: true, workingDays: true },
+    });
+    const psMap = new Map<number, { netSalary: number; loanDeduction: number; workingDays: number }>();
+    for (const p of payslips) {
+      psMap.set(p.employeeId, { netSalary: p.netSalary, loanDeduction: p.loanDeduction, workingDays: p.workingDays });
+    }
+
+    const result = employees.map(emp => {
+      const present = presentMap.get(emp.id) || 0;
+      const ot = otMap.get(emp.id) || 0;
+      const weeklyT = loanMap.get(emp.id) || 0;
+      const ps = psMap.get(emp.id);
+      const payable = ps ? ps.netSalary : 0;
+      const weeklyFromPs = ps ? ps.loanDeduction : 0;
+      // Weekly TK = weekly loan deduction (from active loans, or last payslip loanDeduction if 0 in loan)
+      const weeklyTk = weeklyT > 0 ? weeklyT : weeklyFromPs;
+      // Due salary = basic + allowances − (weekly loan deduction × 4 weeks) estimated for next month
+      const dueSalary = Math.max(0,
+        (Number(emp.basicSalary) + Number(emp.houseRent) + Number(emp.medicalAllowance) + Number(emp.transportAllowance))
+        - (weeklyTk * 4)
+      );
+      return {
+        employeeId: emp.id,
+        totalPresent: present,
+        overtime: ot,
+        weeklyTk,
+        payable,
+        workingDays: ps?.workingDays || 0,
+        remainingLoan: remainingLoanMap.get(emp.id) || 0,
+        absenceCount: absenceMap.get(emp.id) || 0,
+        advanceGiven: advanceMap.get(emp.id) || 0,
+        dueSalary,
+      };
+    });
+
+    res.json(result);
   } catch (error) { res.status(500).json({ message: 'Server error', error }); }
 };
 

@@ -31,7 +31,17 @@ import JournalEntries from './pages/accounting/JournalEntries';
 import Reports from './pages/reports/Reports';
 import Employees from './pages/employees/Employees';
 import Payslips from './pages/employees/Payslips';
+import Salary from './pages/employees/Salary';
 import Attendance from './pages/employees/Attendance';
+import AdvancePayments from './pages/employees/AdvancePayments';
+import LeaveReport from './pages/employees/LeaveReport';
+import EmployeeProfile from './pages/employees/EmployeeProfile';
+import EmployeeLoans from './pages/employees/EmployeeLoans';
+import EmployeeDocuments from './pages/employees/EmployeeDocuments';
+import EmployeePerformance from './pages/employees/EmployeePerformance';
+import OvertimeReport from './pages/employees/OvertimeReport';
+import TrainingSkills from './pages/employees/TrainingSkills';
+import TerminationRecords from './pages/employees/TerminationRecords';
 import Expenses from './pages/expenses/Expenses';
 import Loans from './pages/loans/Loans';
 import Accounts from './pages/accounting/Accounts';
@@ -75,8 +85,20 @@ function AppRoutes() {
         <Route path="inventory-transfers" element={<InventoryTransfers />} />
         <Route path="production-orders" element={<ProductionOrders />} />
         <Route path="employees" element={<Employees />} />
+        <Route path="advance-payments" element={<AdvancePayments />} />
+        <Route path="employee-loans" element={<EmployeeLoans />} />
+        <Route path="employee-documents" element={<EmployeeDocuments />} />
+        <Route path="performance" element={<EmployeePerformance />} />
+        <Route path="overtime" element={<OvertimeReport />} />
+        <Route path="training" element={<TrainingSkills />} />
+        <Route path="termination" element={<TerminationRecords />} />
+        <Route path="leave-report" element={<LeaveReport />} />
+        <Route path="employee-profile/:id" element={<EmployeeProfile />} />
         <Route path="attendance" element={<Attendance />} />
         <Route path="payslips" element={<Payslips />} />
+        <Route path="salary" element={<Salary />} />
+        <Route path="salary-history" element={<Salary />} />
+        <Route path="salary-calculator" element={<Salary />} />
         <Route path="fixed-assets" element={<FixedAssets />} />
         <Route path="depreciation" element={<DepreciationEntries />} />
         <Route path="expenses" element={<Expenses />} />

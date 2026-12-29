@@ -29,7 +29,7 @@ const emptyForm = () => ({
   eidBonus: '0', allowances: '0',
   // deductions
   dailyMealCost: '',
-  deductions: '0', loanDeduction: '0', loanId: '',
+  deductions: '0', loanDeduction: '0', weeklyLoanDeduction: '0', loanId: '',
   // meta
   status: 'Draft', paidDate: '', notes: '',
 });
@@ -53,9 +53,10 @@ function calcSalary(f: ReturnType<typeof emptyForm>, daysInMonth: number) {
   const mealCost  = parseFloat(f.dailyMealCost)        || 0;
   const deduct    = parseFloat(f.deductions)           || 0;
   const loanDed   = parseFloat(f.loanDeduction)        || 0;
+  const wLoanDed  = parseFloat(f.weeklyLoanDeduction)  || 0;
 
-  // OT formula: মূল বেতন ÷ মাসের দিন ÷ ১১ × OT ঘণ্টা × ২ (পূর্ণ সংখ্যা)
-  const overtimeRate   = daysInMonth > 0 ? basic / daysInMonth / 11 : 0;
+  // OT formula: মূল বেতন ÷ মাসের দিন ÷ ৮ × OT ঘণ্টা × ২ (পূর্ণ সংখ্যা)
+  const overtimeRate   = daysInMonth > 0 ? basic / daysInMonth / 8 : 0;
   const otAmount       = Math.round(overtimeRate * otHours * 2);
 
   const totalMonthly  = basic + hRent + medical + transport;
@@ -64,7 +65,7 @@ function calcSalary(f: ReturnType<typeof emptyForm>, daysInMonth: number) {
   const absentDed     = perDay * aDays; // তথ্যের জন্য, কর্তনে যোগ হবে না
   const mealDed       = mealCost; // মোট খাবার খরচ, প্রতিদিন নয়
   const grossSalary   = earnedSalary + otAmount + eid + allow;
-  const totalDed      = mealDed + deduct + loanDed;
+  const totalDed      = mealDed + deduct + loanDed + wLoanDed;
   const netSalary     = Math.max(0, grossSalary - totalDed);
 
   const r = (v: number) => Math.round(v * 100) / 100;
@@ -84,6 +85,7 @@ export default function Payslips() {
   const [payslips,   setPayslips]   = useState<any[]>([]);
   const [employees,  setEmployees]  = useState<any[]>([]);
   const [empLoans,   setEmpLoans]   = useState<any[]>([]);
+  const [advanceMap, setAdvanceMap] = useState<Record<number, number>>({});
   const [loading,    setLoading]    = useState(true);
   const [modal,      setModal]      = useState(false);
   const [viewModal,  setViewModal]  = useState(false);
@@ -108,8 +110,17 @@ export default function Payslips() {
     const params: any = { fromMonth: filterFromMonth, fromYear: filterFromYear, toMonth: filterToMonth, toYear: filterToYear };
     if (filterEmployee) params.employeeId = filterEmployee;
     setLoading(true);
-    Promise.all([api.get('/payslips', { params }), api.get('/employees')])
-      .then(([p, e]) => { setPayslips(p.data); setEmployees(e.data); })
+    Promise.all([api.get('/payslips', { params }), api.get('/employees'), api.get('/loans', { params: { type: 'given' } })])
+      .then(([p, e, l]) => {
+        setPayslips(p.data);
+        setEmployees(e.data);
+        const map: Record<number, number> = {};
+        for (const loan of (l.data || [])) {
+          const eid = loan.employeeId;
+          if (eid != null) map[eid] = (map[eid] || 0) + Number(loan.principalAmount || 0);
+        }
+        setAdvanceMap(map);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [filterFromMonth, filterFromYear, filterToMonth, filterToYear, filterEmployee]);
@@ -218,7 +229,7 @@ export default function Payslips() {
       medicalAllowance:   emp.medicalAllowance    || '',
       transportAllowance: emp.transportAllowance  || '',
       dailyMealCost:      emp.dailyMealCost       || '',
-      loanId: '', loanDeduction: '0',
+      loanId: '', loanDeduction: '0', weeklyLoanDeduction: '0',
     }));
 
     // Load attendance summary
@@ -274,6 +285,7 @@ export default function Payslips() {
       dailyMealCost:      p.presentDays > 0 && p.mealDeduction > 0 ? (p.mealDeduction / p.presentDays).toFixed(2) : '',
       deductions:         p.deductions,
       loanDeduction:      p.loanDeduction || '0',
+      weeklyLoanDeduction: p.weeklyLoanDeduction || '0',
       loanId:             p.loanId || '',
       status:             p.status,
       paidDate:           p.paidDate ? p.paidDate.split('T')[0] : '',
@@ -400,14 +412,14 @@ export default function Payslips() {
         <table className="w-full text-sm">
           <thead className="bg-gray-50 border-b">
             <tr>
-              {['Payslip #', 'কর্মী', 'মাস/বছর', 'উপস্থিতি', 'মূল বেতন', 'Gross', 'কর্তন', 'নেট বেতন', 'Status', 'কার্যক্রম'].map(h => (
+              {['Payslip #', 'কর্মী', 'মাস/বছর', 'উপস্থিতি', 'মূল বেতন', 'Gross', 'Loan', 'Advance', 'কর্তন', 'নেট বেতন', 'Status', 'কার্যক্রম'].map(h => (
                 <th key={h} className="text-left px-3 py-3 font-semibold text-gray-600 whitespace-nowrap text-xs">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
             {payslips.length === 0 ? (
-              <tr><td colSpan={10} className="text-center py-12 text-gray-400">
+              <tr><td colSpan={12} className="text-center py-12 text-gray-400">
                 {getMonthName(filterFromMonth)} {filterFromYear} — {getMonthName(filterToMonth)} {filterToYear} এর কোনো payslip নেই।
                 <br /><span className="text-xs">Bulk Generate করুন।</span>
               </td></tr>
@@ -428,6 +440,11 @@ export default function Payslips() {
                 </td>
                 <td className="px-3 py-3 text-gray-700">{fmt(p.basicSalary)}</td>
                 <td className="px-3 py-3 text-green-600 font-medium">{fmt(p.grossSalary)}</td>
+                <td className="px-3 py-3 text-orange-600">
+                  {(Number(p.loanDeduction) || 0) + (Number(p.weeklyLoanDeduction) || 0) > 0 ? fmt((Number(p.loanDeduction) || 0) + (Number(p.weeklyLoanDeduction) || 0)) : '—'}
+                  {p.loan?.loanNumber && <span className="block text-[10px] text-gray-400">{p.loan.loanNumber}</span>}
+                </td>
+                <td className="px-3 py-3 text-purple-700">{advanceMap[p.employee?.id] ? fmt(advanceMap[p.employee?.id]) : '—'}</td>
                 <td className="px-3 py-3 text-red-500">{fmt(p.totalDeductions)}</td>
                 <td className="px-3 py-3 font-bold text-gray-800">{fmt(p.netSalary)}</td>
                 <td className="px-3 py-3">
@@ -553,7 +570,7 @@ export default function Payslips() {
                 <p className="text-xs font-medium text-purple-700 mb-1">OT রেট (স্বয়ংক্রিয়)</p>
                 <p className="text-sm font-bold text-purple-900">{fmt(computed.overtimeRate)} / ঘণ্টা</p>
                 <p className="text-xs text-purple-500 mt-0.5">
-                  {fmt(parseFloat(form.basicSalary)||0)} ÷ {daysInMonth} ÷ ১১
+                  {fmt(parseFloat(form.basicSalary)||0)} ÷ {daysInMonth} ÷ ৮
                 </p>
               </div>
             </div>
@@ -593,6 +610,13 @@ export default function Payslips() {
                 <p className="text-xs text-red-400 mt-0.5">মাস শেষে মোট যা হবে তা লিখুন</p>
               </div>
               <div>
+                <label className="block text-xs font-medium text-red-700 mb-1">Weekly Payment কিস্তি (৳)</label>
+                <input type="number" min="0" step="0.01" value={form.weeklyLoanDeduction} onChange={f('weeklyLoanDeduction')}
+                  placeholder="৳"
+                  className="w-full px-2 py-1.5 border border-red-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-400" />
+                <p className="text-xs text-red-400 mt-0.5">প্রতি সপ্তাহে দেওয়া Weekly Payment এখানে কর্তন হবে</p>
+              </div>
+              <div>
                 <label className="block text-xs font-medium text-red-700 mb-1">অন্যান্য কর্তন (৳)</label>
                 <input type="number" min="0" step="0.01" value={form.deductions} onChange={f('deductions')}
                   className="w-full px-2 py-1.5 border border-red-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-400" />
@@ -613,6 +637,57 @@ export default function Payslips() {
                 </div>
               </div>
             </div>
+
+            {(() => {
+              const sel = empLoans.find((l: any) => l.id === Number(form.loanId));
+              if (!sel || !sel.repayments?.length) return null;
+              const reps = Array.from(sel.repayments).sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+              const totalPaid = reps.reduce((s: number, r: any) => s + Number(r.amount || 0), 0);
+              const remaining = Number(sel.principalAmount || 0) - reps.reduce((s: number, r: any) => s + Number(r.principal || 0), 0);
+              return (
+                <div className="col-span-full mt-3 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                  <div className="flex justify-between items-start mb-2">
+                    <div>
+                      <p className="text-xs font-bold text-amber-800">
+                        {sel.loanNumber} — Weekly Advance History
+                      </p>
+                      {Number(sel.weeklyDeduction) > 0 && (
+                        <p className="text-xs text-amber-600 mt-0.5">
+                          প্রতি সপ্তাহে: {fmt(Number(sel.weeklyDeduction))}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right text-xs">
+                      <p className="text-green-700 font-medium">মোট পরিশোধ: {fmt(totalPaid)}</p>
+                      <p className="text-red-600 font-medium">বকেয়া: {fmt(remaining)}</p>
+                    </div>
+                  </div>
+                  <div className="max-h-40 overflow-y-auto">
+                    <table className="w-full text-xs">
+                      <thead className="sticky top-0 bg-amber-50">
+                        <tr className="text-amber-700 border-b border-amber-200">
+                          <th className="text-left py-1 px-2">তারিখ</th>
+                          <th className="text-right py-1 px-2">টাকা</th>
+                          <th className="text-right py-1 px-2">প্রিন্সিপাল</th>
+                          <th className="text-right py-1 px-2">ইন্টারেস্ট</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reps.map((r: any) => (
+                          <tr key={r.id} className="border-b border-amber-100 text-gray-700">
+                            <td className="py-1 px-2">{r.date ? new Date(r.date).toLocaleDateString('en-GB') : '—'}</td>
+                            <td className="py-1 px-2 text-right font-medium">{fmt(r.amount)}</td>
+                            <td className="py-1 px-2 text-right text-green-700">{fmt(r.principal)}</td>
+                            <td className="py-1 px-2 text-right text-red-600">{fmt(r.interest)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
+
             {computed.absentDeduction > 0 && (
               <p className="text-xs text-red-600 mt-2 font-semibold">
                 অনুপস্থিতি কর্তন: {fmt(computed.absentDeduction)} (স্বয়ংক্রিয় হিসাব)
@@ -662,6 +737,12 @@ export default function Payslips() {
                 <div className="bg-orange-900 rounded-lg p-2">
                   <p className="text-xs text-orange-300">Loan কিস্তি</p>
                   <p className="font-bold text-orange-200 text-sm">-{fmt(parseFloat(form.loanDeduction))}</p>
+                </div>
+              )}
+              {parseFloat(form.weeklyLoanDeduction) > 0 && (
+                <div className="bg-amber-900 rounded-lg p-2">
+                  <p className="text-xs text-amber-300">Weekly Payment</p>
+                  <p className="font-bold text-amber-200 text-sm">-{fmt(parseFloat(form.weeklyLoanDeduction))}</p>
                 </div>
               )}
               <div className="bg-red-800 rounded-lg p-2">
