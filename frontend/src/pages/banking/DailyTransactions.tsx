@@ -15,13 +15,13 @@ const EXPENSE_CATEGORIES = [
 
 type TabKey = 'income' | 'payment' | 'expense';
 
-const TABS: { key: TabKey; label: string; sub: string; color: string; bg: string; icon: React.ReactNode }[] = [
-  { key: 'income',  label: 'Income',    sub: 'ক্যাশ ইন', color: 'text-emerald-600', bg: 'bg-emerald-50',
-    icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3M9 16l-4-4m0 0l4-4" /></svg> },
-  { key: 'payment', label: 'Payment',   sub: 'ক্যাশ আউট', color: 'text-blue-600', bg: 'bg-blue-50',
-    icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8l-4 4 4 4m0-8l4 4m-4-4l4 4m10 0l-4-4m4 4l-4 4m4-4H7" /></svg> },
-  { key: 'expense', label: 'Expense',   sub: 'খরচ', color: 'text-rose-600', bg: 'bg-rose-50',
-    icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> },
+const TABS: { key: TabKey; label: string; sub: string; color: string; bg: string; border: string; icon: React.ReactNode }[] = [
+  { key: 'income',  label: 'Income',    sub: 'ক্যাশ ইন / আয়', color: 'text-emerald-700', bg: 'bg-emerald-50/80', border: 'border-emerald-200',
+    icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg> },
+  { key: 'payment', label: 'Payment',   sub: 'ক্যাশ আউট / প্রদান', color: 'text-blue-700', bg: 'bg-blue-50/80', border: 'border-blue-200',
+    icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg> },
+  { key: 'expense', label: 'Expense',   sub: 'দৈনিক খরচ', color: 'text-rose-700', bg: 'bg-rose-50/80', border: 'border-rose-200',
+    icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg> },
 ];
 
 const DailyTransactions: React.FC = () => {
@@ -38,8 +38,8 @@ const DailyTransactions: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [saving,  setSaving]  = useState(false);
+  const [search,  setSearch]  = useState('');
 
-  // Form state (per tab)
   const [form, setForm] = useState<any>({
     date, bankAccountId: '', customerId: '', salesInvoiceId: '',
     supplierId: '', purchaseInvoiceId: '', category: '',
@@ -58,35 +58,36 @@ const DailyTransactions: React.FC = () => {
       setCustomers(c.data || []);
       setSuppliers(s.data || []);
       setInvoices(inv.data || []);
+      if (b.data?.length > 0) {
+        setForm((f: any) => ({ ...f, bankAccountId: b.data[0].id }));
+      }
     }).catch(() => {});
   }, []);
 
-  // Load day's transactions whenever date or tab changes
+  // Load day's transactions
   useEffect(() => {
     setLoading(true);
-    // Reset form to the newly selected date
     setForm((f: any) => ({ ...f, date }));
 
-    const jobs: Promise<any>[] = [];
-    jobs.push(api.get('/receipts', { params: { date } }).then(r => setReceipts(r.data || [])).catch(() => setReceipts([])));
-    jobs.push(api.get('/payments', { params: { date } }).then(r => setPayments(r.data || [])).catch(() => setPayments([])));
-    jobs.push(api.get('/expenses', { params: { date } }).then(r => setExpenses(r.data || [])).catch(() => setExpenses([])));
+    const jobs = [
+      api.get('/receipts', { params: { date } }).then(r => setReceipts(r.data || [])).catch(() => setReceipts([])),
+      api.get('/payments', { params: { date } }).then(r => setPayments(r.data || [])).catch(() => setPayments([])),
+      api.get('/expenses', { params: { date } }).then(r => setExpenses(r.data || [])).catch(() => setExpenses([])),
+    ];
     Promise.all(jobs).finally(() => setLoading(false));
   }, [date]);
 
-  // Customer filter for sales-invoice dropdown
   const customerInvoices = useMemo(
     () => invoices.filter((i: any) => i.customerId === Number(form.customerId) && i.status !== 'CANCELLED'),
     [invoices, form.customerId]
   );
 
   const totals = useMemo(() => {
-    const sum = (arr: any[], key: 'amount') =>
-      (arr || []).reduce((s: number, r: any) => s + Number(r?.[key] || 0), 0);
+    const sum = (arr: any[]) => (arr || []).reduce((s: number, r: any) => s + Number(r?.amount || 0), 0);
     return {
-      income:  sum(receipts, 'amount'),
-      payment: sum(payments, 'amount'),
-      expense: sum(expenses, 'amount'),
+      income:  sum(receipts),
+      payment: sum(payments),
+      expense: sum(expenses),
     };
   }, [receipts, payments, expenses]);
 
@@ -94,347 +95,369 @@ const DailyTransactions: React.FC = () => {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!form.amount || Number(form.amount) <= 0) {
+      alert('সঠিক অ্যামাউন্ট দিন');
+      return;
+    }
     setSaving(true);
     try {
-      let payload: any = { ...form, amount: Number(form.amount || 0) };
       if (activeTab === 'income') {
-        payload = {
+        await api.post('/receipts', {
           date: form.date, bankAccountId: form.bankAccountId,
           customerId: form.customerId || undefined,
           salesInvoiceId: form.salesInvoiceId || undefined,
-          amount: Number(form.amount || 0),
+          amount: Number(form.amount),
           description: form.description, reference: form.reference,
-        };
-        await api.post('/receipts', payload);
+        });
       } else if (activeTab === 'payment') {
-        payload = {
+        await api.post('/payments', {
           date: form.date, bankAccountId: form.bankAccountId,
           supplierId: form.supplierId || undefined,
           purchaseInvoiceId: form.purchaseInvoiceId || undefined,
-          amount: Number(form.amount || 0),
+          amount: Number(form.amount),
           description: form.description, reference: form.reference,
-        };
-        await api.post('/payments', payload);
+        });
       } else {
-        payload = {
+        await api.post('/expenses', {
           date: form.date, bankAccountId: form.bankAccountId,
-          category: form.category, paidTo: form.paidTo,
-          amount: Number(form.amount || 0),
+          category: form.category || 'অন্যান্য', paidTo: form.paidTo,
+          amount: Number(form.amount),
           description: form.description, reference: form.reference,
-        };
-        await api.post('/expenses', payload);
+        });
       }
 
-      // reset amount + description + reference, keep bank/account
-      setForm((f: any) => ({ ...f, amount: '', description: '', reference: '', customerId: '', salesInvoiceId: '', supplierId: '', purchaseInvoiceId: '', category: '', paidTo: '' }));
+      // Reset form fields except date & bank account
+      setForm((f: any) => ({
+        ...f, amount: '', description: '', reference: '',
+        customerId: '', salesInvoiceId: '', supplierId: '',
+        purchaseInvoiceId: '', category: '', paidTo: ''
+      }));
 
-      // reload day's data
-      setLoading(true);
-      const jobs = [
-        api.get('/receipts', { params: { date } }).then(r => setReceipts(r.data || [])).catch(() => {}),
-        api.get('/payments', { params: { date } }).then(r => setPayments(r.data || [])).catch(() => {}),
-        api.get('/expenses', { params: { date } }).then(r => setExpenses(r.data || [])).catch(() => {}),
-      ];
-      await Promise.all(jobs);
-      setLoading(false);
+      // Reload data
+      const [r, p, ex] = await Promise.all([
+        api.get('/receipts', { params: { date } }),
+        api.get('/payments', { params: { date } }),
+        api.get('/expenses', { params: { date } }),
+      ]);
+      setReceipts(r.data || []);
+      setPayments(p.data || []);
+      setExpenses(ex.data || []);
     } catch (err: any) {
-      alert('Save failed: ' + (err?.response?.data?.message || err.message));
+      alert('সেভ করতে সমস্যা হয়েছে: ' + (err?.response?.data?.message || err.message));
     } finally {
       setSaving(false);
     }
   };
 
-  const activeList = activeTab === 'income' ? receipts : activeTab === 'payment' ? payments : expenses;
-  const activeTabMeta = TABS.find(t => t.key === activeTab)!;
-
-  const renderRow = (r: any) => {
-    if (activeTab === 'income') {
-      return (
-        <tr key={`r${r.id}`} className="hover:bg-emerald-50/40">
-          <td className="px-4 py-3 font-mono text-xs text-gray-500">{r.receiptNumber}</td>
-          <td className="px-4 py-3 text-gray-800">{r.customer?.name || '—'}</td>
-          <td className="px-4 py-3 text-gray-600">{r.salesInvoice?.invoiceNumber || '—'}</td>
-          <td className="px-4 py-3 text-gray-600">{r.bankAccount?.name}</td>
-          <td className="px-4 py-3 text-right font-semibold text-emerald-700">+ {fmt(r.amount)}</td>
-          <td className="px-4 py-3 text-gray-500">{r.description || '—'}</td>
-          <td className="px-4 py-3 text-gray-400 text-xs">{fmtDate(r.date)}</td>
-        </tr>
-      );
+  const removeItem = async (type: TabKey, id: number) => {
+    if (!window.confirm('এই এন্ট্রিটি মুছে ফেলতে চান?')) return;
+    try {
+      const endpoint = type === 'income' ? '/receipts' : type === 'payment' ? '/payments' : '/expenses';
+      await api.delete(`${endpoint}/${id}`);
+      if (type === 'income') setReceipts(receipts.filter(x => x.id !== id));
+      if (type === 'payment') setPayments(payments.filter(x => x.id !== id));
+      if (type === 'expense') setExpenses(expenses.filter(x => x.id !== id));
+    } catch (err: any) {
+      alert('মুছে ফেলা যায়নি');
     }
-    if (activeTab === 'payment') {
-      return (
-        <tr key={`p${r.id}`} className="hover:bg-blue-50/40">
-          <td className="px-4 py-3 font-mono text-xs text-gray-500">{r.paymentNumber}</td>
-          <td className="px-4 py-3 text-gray-800">{r.supplier?.name || r.employee?.name || '—'}</td>
-          <td className="px-4 py-3 text-gray-600">{r.purchaseInvoice?.invoiceNumber || '—'}</td>
-          <td className="px-4 py-3 text-gray-600">{r.bankAccount?.name}</td>
-          <td className="px-4 py-3 text-right font-semibold text-blue-700">− {fmt(r.amount)}</td>
-          <td className="px-4 py-3 text-gray-500">{r.description || '—'}</td>
-          <td className="px-4 py-3 text-gray-400 text-xs">{fmtDate(r.date)}</td>
-        </tr>
-      );
-    }
-    return (
-      <tr key={`e${r.id}`} className="hover:bg-rose-50/40">
-        <td className="px-4 py-3 font-mono text-xs text-gray-500">{r.expenseNumber}</td>
-        <td className="px-4 py-3 text-gray-800">{r.category}</td>
-        <td className="px-4 py-3 text-gray-600">{r.paidTo || '—'}</td>
-        <td className="px-4 py-3 text-gray-600">{r.bankAccount?.name}</td>
-        <td className="px-4 py-3 text-right font-semibold text-rose-700">− {fmt(r.amount)}</td>
-        <td className="px-4 py-3 text-gray-500">{r.description || '—'}</td>
-        <td className="px-4 py-3 text-gray-400 text-xs">{fmtDate(r.date)}</td>
-      </tr>
-    );
   };
 
+  const activeList = useMemo(() => {
+    const list = activeTab === 'income' ? receipts : activeTab === 'payment' ? payments : expenses;
+    if (!search) return list;
+    const q = search.toLowerCase();
+    return list.filter((item: any) =>
+      item.description?.toLowerCase().includes(q) ||
+      item.customer?.name?.toLowerCase().includes(q) ||
+      item.supplier?.name?.toLowerCase().includes(q) ||
+      item.category?.toLowerCase().includes(q) ||
+      item.reference?.toLowerCase().includes(q) ||
+      String(item.amount).includes(q)
+    );
+  }, [activeTab, receipts, payments, expenses, search]);
+
+  const activeTabMeta = TABS.find(t => t.key === activeTab)!;
+
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      {/* Top Header */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">দৈনিক লেনদেন</h1>
-          <p className="text-sm text-gray-500 mt-1">প্রতিদিনের সব Income · Payment · Expense এক জায়গায়</p>
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 mb-2">
+            লাইভ ক্যাশ বুক
+          </span>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">দৈনিক লেনদেন (Daily Transactions)</h1>
+          <p className="text-sm text-gray-500 mt-0.5">এক নজরে আজকের সমস্ত ক্যাশ ইন, ক্যাশ আউট এবং খরচের হিসাব ও এন্ট্রি।</p>
         </div>
-        <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
-            className="border-0 focus:ring-0 text-sm bg-transparent" />
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2">
+            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
+              className="border-0 focus:ring-0 text-sm bg-transparent font-medium text-gray-800 outline-none cursor-pointer" />
+          </div>
           <button onClick={() => setDate(today())}
-            className="text-xs font-medium px-3 py-1 bg-gray-100 rounded hover:bg-gray-200 text-gray-600">আজ</button>
+            className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition shadow-sm">
+            আজ
+          </button>
+          <button onClick={() => window.print()}
+            className="px-4 py-2 border border-gray-200 text-gray-700 text-sm font-medium rounded-xl hover:bg-gray-50 transition print:hidden">
+            প্রিন্ট
+          </button>
         </div>
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white rounded-xl border border-emerald-200 shadow-sm p-4">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">Income</span>
-            <span className="text-emerald-500">{TABS[0].icon}</span>
+      {/* Summary Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl p-5 border border-emerald-100 shadow-sm relative overflow-hidden">
+          <div className="absolute right-4 top-4 w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
+            {TABS[0].icon}
           </div>
-          <p className="text-2xl font-bold text-emerald-700">+ {fmt(totals.income)}</p>
-          <p className="text-xs text-gray-400 mt-1">{receipts.length} টি এন্ট্রি</p>
+          <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wider">মোট আয় (Income)</p>
+          <p className="text-2xl font-bold text-gray-900 mt-2">+ {fmt(totals.income)}</p>
+          <p className="text-xs text-gray-400 mt-1">{receipts.length} টি লেনদেন</p>
         </div>
-        <div className="bg-white rounded-xl border border-blue-200 shadow-sm p-4">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-blue-700 uppercase tracking-wide">Payment</span>
-            <span className="text-blue-500">{TABS[1].icon}</span>
+
+        <div className="bg-white rounded-2xl p-5 border border-blue-100 shadow-sm relative overflow-hidden">
+          <div className="absolute right-4 top-4 w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
+            {TABS[1].icon}
           </div>
-          <p className="text-2xl font-bold text-blue-700">− {fmt(totals.payment)}</p>
-          <p className="text-xs text-gray-400 mt-1">{payments.length} টি এন্ট্রি</p>
+          <p className="text-xs font-semibold text-blue-600 uppercase tracking-wider">মোট পেমেন্ট (Payment)</p>
+          <p className="text-2xl font-bold text-gray-900 mt-2">− {fmt(totals.payment)}</p>
+          <p className="text-xs text-gray-400 mt-1">{payments.length} টি লেনদেন</p>
         </div>
-        <div className="bg-white rounded-xl border border-rose-200 shadow-sm p-4">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-rose-700 uppercase tracking-wide">Expense</span>
-            <span className="text-rose-500">{TABS[2].icon}</span>
+
+        <div className="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm relative overflow-hidden">
+          <div className="absolute right-4 top-4 w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600">
+            {TABS[2].icon}
           </div>
-          <p className="text-2xl font-bold text-rose-700">− {fmt(totals.expense)}</p>
-          <p className="text-xs text-gray-400 mt-1">{expenses.length} টি এন্ট্রি</p>
+          <p className="text-xs font-semibold text-rose-600 uppercase tracking-wider">মোট খরচ (Expense)</p>
+          <p className="text-2xl font-bold text-gray-900 mt-2">− {fmt(totals.expense)}</p>
+          <p className="text-xs text-gray-400 mt-1">{expenses.length} টি লেনদেন</p>
         </div>
-        <div className={`rounded-xl border shadow-sm p-4 ${net >= 0 ? 'bg-gradient-to-br from-green-50 to-emerald-50 border-green-200' : 'bg-gradient-to-br from-rose-50 to-red-50 border-rose-200'}`}>
-          <div className="flex items-center justify-between mb-2">
-            <span className={`text-xs font-semibold uppercase tracking-wide ${net >= 0 ? 'text-green-700' : 'text-rose-700'}`}>দৈনিক নেট</span>
-            <span className={net >= 0 ? 'text-green-500' : 'text-rose-500'}>
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={net >= 0 ? 'M5 13l4 4L19 7' : 'M6 18L18 6M6 6l12 12'} />
-              </svg>
-            </span>
+
+        <div className={`rounded-2xl p-5 border shadow-sm relative overflow-hidden ${net >= 0 ? 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white border-transparent' : 'bg-gradient-to-br from-rose-600 to-red-700 text-white border-transparent'}`}>
+          <div className="absolute right-4 top-4 w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-white">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
           </div>
-          <p className={`text-2xl font-bold ${net >= 0 ? 'text-green-700' : 'text-rose-700'}`}>
-            {net >= 0 ? '+' : ''}{fmt(net)}
-          </p>
-          <p className="text-xs text-gray-500 mt-1">আয় − ক্যাশ আউট</p>
+          <p className="text-xs font-medium text-white/80 uppercase tracking-wider">দৈনিক নিট ব্যালেন্স</p>
+          <p className="text-2xl font-bold mt-2">{net >= 0 ? '+' : ''}{fmt(net)}</p>
+          <p className="text-xs text-white/70 mt-1">আয় − (পেমেন্ট + খরচ)</p>
         </div>
       </div>
 
-      {/* Tabs + Entry form */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Tabs + form */}
-        <div className="lg:col-span-1 bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="flex border-b border-gray-100">
+      {/* Main Grid: Form (Left) & Table (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Entry Form Card */}
+        <div className="lg:col-span-4 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
+          {/* Tabs header */}
+          <div className="grid grid-cols-3 bg-gray-50 p-1.5 border-b border-gray-100 gap-1">
             {TABS.map(t => (
               <button key={t.key} onClick={() => setActiveTab(t.key)}
-                className={`flex-1 py-3 text-xs font-semibold uppercase tracking-wide transition-colors border-b-2 ${
+                className={`py-2 px-1 rounded-xl text-xs font-semibold transition-all flex flex-col items-center justify-center gap-1 ${
                   activeTab === t.key
-                    ? 'border-current text-gray-900'
-                    : 'border-transparent text-gray-400 hover:text-gray-600'
+                    ? 'bg-white text-gray-900 shadow-sm border border-gray-200/60'
+                    : 'text-gray-500 hover:text-gray-800'
                 }`}
               >
-                <div className="flex flex-col items-center gap-1">
-                  <span className={activeTab === t.key ? t.color : ''}>{t.icon}</span>
-                  <span>{t.label}</span>
-                  <span className="text-[10px] font-normal text-gray-400">{t.sub}</span>
-                </div>
+                <span className={activeTab === t.key ? t.color : 'text-gray-400'}>{t.icon}</span>
+                <span>{t.label}</span>
               </button>
             ))}
           </div>
 
-          <form onSubmit={submit} className="p-4 space-y-3">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">তারিখ</label>
-              <input type="date" value={form.date}
-                onChange={e => { setForm({ ...form, date: e.target.value }); setDate(e.target.value); }}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none" />
-            </div>
+          <form onSubmit={submit} className="p-5 space-y-4 flex-1 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <span className={`text-xs font-bold px-2.5 py-1 rounded-lg ${activeTabMeta.bg} ${activeTabMeta.color}`}>
+                  {activeTabMeta.sub} এন্ট্রি ফর্ম
+                </span>
+                <span className="text-xs text-gray-400">{fmtDate(date)}</span>
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">আকাশ / ব্যাংক</label>
-              <select value={form.bankAccountId} onChange={e => setForm({ ...form, bankAccountId: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none bg-white">
-                <option value="">— বাছাই করুন —</option>
-                {bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-            </div>
-
-            {activeTab === 'income' && (
-              <>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">কাস্টমার (ঐচ্ছিক)</label>
-                  <select value={form.customerId} onChange={e => setForm({ ...form, customerId: e.target.value, salesInvoiceId: '' })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none bg-white">
-                    <option value="">— যেকোনো কাস্টমার —</option>
-                    {customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-                {form.customerId && (
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">সেলস ইনভয়েস (ঐচ্ছিক)</label>
-                    <select value={form.salesInvoiceId} onChange={e => setForm({ ...form, salesInvoiceId: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none bg-white">
-                      <option value="">— সরাসরি ইনকাম —</option>
-                      {customerInvoices.map((i: any) => (
-                        <option key={i.id} value={i.id}>{i.invoiceNumber} — {fmt(i.total)}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </>
-            )}
-
-            {activeTab === 'payment' && (
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">সাপ্লায়ার (ঐচ্ছিক)</label>
-                <select value={form.supplierId} onChange={e => setForm({ ...form, supplierId: e.target.value, purchaseInvoiceId: '' })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none bg-white">
-                  <option value="">— যেকোনো সাপ্লায়ার —</option>
-                  {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                <label className="block text-xs font-semibold text-gray-600 mb-1">ব্যাংক / ক্যাশ অ্যাকাউন্ট *</label>
+                <select value={form.bankAccountId} onChange={e => setForm({ ...form, bankAccountId: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition"
+                  required>
+                  <option value="">— অ্যাকাউন্ট বাছাই করুন —</option>
+                  {bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
               </div>
-            )}
 
-            {activeTab === 'expense' && (
-              <>
+              {activeTab === 'income' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">কাস্টমার (ঐচ্ছিক)</label>
+                    <select value={form.customerId} onChange={e => setForm({ ...form, customerId: e.target.value, salesInvoiceId: '' })}
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
+                      <option value="">— যেকোনো কাস্টমার —</option>
+                      {customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                  {form.customerId && customerInvoices.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">ইনভয়েস (ঐচ্ছিক)</label>
+                      <select value={form.salesInvoiceId} onChange={e => setForm({ ...form, salesInvoiceId: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
+                        <option value="">— সরাসরি ইনকাম —</option>
+                        {customerInvoices.map((i: any) => (
+                          <option key={i.id} value={i.id}>{i.invoiceNumber} — {fmt(i.total)}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {activeTab === 'payment' && (
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">ক্যাটাগরি</label>
-                  <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none bg-white">
-                    <option value="">— বাছাই করুন —</option>
-                    {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">সাপ্লায়ার (ঐচ্ছিক)</label>
+                  <select value={form.supplierId} onChange={e => setForm({ ...form, supplierId: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
+                    <option value="">— যেকোনো সাপ্লায়ার —</option>
+                    {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">কেকে দেওয়া (ঐচ্ছিক)</label>
-                  <input value={form.paidTo} onChange={e => setForm({ ...form, paidTo: e.target.value })}
-                    placeholder="যেমন: ক্যালার, যানবাহন"
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none" />
+              )}
+
+              {activeTab === 'expense' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">খরচের খাত (Category) *</label>
+                    <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
+                      <option value="">— ক্যাটাগরি বাছাই করুন —</option>
+                      {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">প্রাপক / কাকে দেওয়া হলো</label>
+                    <input value={form.paidTo} onChange={e => setForm({ ...form, paidTo: e.target.value })}
+                      placeholder="নাম বা প্রতিষ্ঠানের বিবরণ"
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">অ্যামাউন্ট (৳) *</label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-2.5 text-gray-400 font-semibold">৳</span>
+                  <input type="number" min="0" step="0.01" value={form.amount}
+                    onChange={e => setForm({ ...form, amount: e.target.value })}
+                    placeholder="0.00"
+                    className="w-full pl-8 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition"
+                    required />
                 </div>
-              </>
-            )}
+                {/* Quick Amount Buttons */}
+                <div className="flex gap-1.5 mt-2">
+                  {[500, 1000, 5000, 10000].map(amt => (
+                    <button key={amt} type="button"
+                      onClick={() => setForm({ ...form, amount: String(Number(form.amount || 0) + amt) })}
+                      className="flex-1 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium rounded-lg transition">
+                      +{amt}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => setForm({ ...form, amount: '' })}
+                    className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-medium rounded-lg transition">
+                    C
+                  </button>
+                </div>
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">আমাউন্ট (৳)</label>
-              <input type="number" min="0" step="0.01" value={form.amount}
-                onChange={e => setForm({ ...form, amount: e.target.value })}
-                placeholder="0.00"
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none"
-                required />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">বিবরণ (ঐচ্ছিক)</label>
-              <input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })}
-                placeholder="সংক্ষেপে লিখুন..."
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none" />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">রেফারেন্স / নোট (ঐচ্ছিক)</label>
-              <input value={form.reference} onChange={e => setForm({ ...form, reference: e.target.value })}
-                placeholder="চেক # / TRN # / নোট"
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-gray-900 outline-none" />
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">বিবরণ / নোট</label>
+                <input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })}
+                  placeholder="সংক্ষিপ্ত বিবরণ..."
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
+              </div>
             </div>
 
             <button type="submit" disabled={saving}
-              className={`w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
-                activeTab === 'income' ? 'bg-emerald-600 hover:bg-emerald-700'
-                : activeTab === 'payment' ? 'bg-blue-600 hover:bg-blue-700'
-                : 'bg-rose-600 hover:bg-rose-700'
+              className={`w-full py-3 rounded-xl text-sm font-bold text-white transition shadow-md disabled:opacity-50 mt-4 ${
+                activeTab === 'income' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'
+                : activeTab === 'payment' ? 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'
+                : 'bg-rose-600 hover:bg-rose-700 shadow-rose-200'
               }`}
             >
-              {saving ? 'সেভ হচ্ছে…' : 'সেভ করুন'}
+              {saving ? 'সংরক্ষণ হচ্ছে…' : `+ সংরক্ষণ করুন (${activeTabMeta.label})`}
             </button>
           </form>
         </div>
 
-        {/* Right: day's entries */}
-        <div className="lg:col-span-2 bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+        {/* Transactions Table (Right) */}
+        <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
+          <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-gray-800">{activeTabMeta.label} এন্ট্রি</h2>
-              <p className="text-xs text-gray-400">{fmtDate(date)} এর {activeList.length} টি এন্ট্রি</p>
+              <h2 className="text-base font-bold text-gray-900">{activeTabMeta.label} তালিকা</h2>
+              <p className="text-xs text-gray-400 mt-0.5">{fmtDate(date)} তারিখে মোট {activeList.length} টি এন্ট্রি</p>
             </div>
-            <div className="text-xs text-gray-500">
-              সর্বমোট: <strong className={activeTabMeta.color}>
-                {activeTab === 'income' ? fmt(totals.income) : fmt(activeTab === 'payment' ? totals.payment : totals.expense)}
-              </strong>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                </span>
+                <input value={search} onChange={e => setSearch(e.target.value)}
+                  placeholder="এন্ট্রি খুঁজুন..."
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-red-500 outline-none" />
+              </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto flex-1">
             <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b border-gray-100">
+              <thead className="bg-gray-50/70 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
                 <tr>
-                  {activeTab === 'income' && (
-                    <>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Receipt #</th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Customer</th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Invoice</th>
-                    </>
-                  )}
-                  {activeTab === 'payment' && (
-                    <>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Payment #</th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Supplier / Emp</th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Invoice</th>
-                    </>
-                  )}
-                  {activeTab === 'expense' && (
-                    <>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Expense #</th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Category</th>
-                      <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Paid To</th>
-                    </>
-                  )}
-                  <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Account</th>
-                  <th className="text-right px-4 py-2.5 font-semibold text-gray-500">Amount</th>
-                  <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Description</th>
-                  <th className="text-left px-4 py-2.5 font-semibold text-gray-500">Date</th>
+                  <th className="text-left px-4 py-3 font-semibold">আইডি / নং</th>
+                  <th className="text-left px-4 py-3 font-semibold">
+                    {activeTab === 'income' ? 'কাস্টমার' : activeTab === 'payment' ? 'সাপ্লায়ার' : 'খাত / প্রাপক'}
+                  </th>
+                  <th className="text-left px-4 py-3 font-semibold">অ্যাকাউন্ট</th>
+                  <th className="text-right px-4 py-3 font-semibold">অ্যামাউন্ট</th>
+                  <th className="text-left px-4 py-3 font-semibold">বিবরণ</th>
+                  <th className="text-center px-4 py-3 font-semibold">কার্যক্রম</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className="divide-y divide-gray-50 text-gray-700">
                 {loading ? (
-                  <tr><td colSpan={7} className="px-4 py-10 text-center text-gray-400">Loading…</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-16 text-center text-gray-400">লোড হচ্ছে...</td></tr>
                 ) : activeList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center">
-                      <div className="flex flex-col items-center gap-2">
-                        <div className={`w-12 h-12 rounded-full flex items-center justify-center ${activeTabMeta.bg} ${activeTabMeta.color}`}>
+                    <td colSpan={6} className="px-4 py-20 text-center">
+                      <div className="flex flex-col items-center justify-center gap-3">
+                        <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${activeTabMeta.bg} ${activeTabMeta.color}`}>
                           {activeTabMeta.icon}
                         </div>
-                        <p className="text-sm text-gray-500">এই দিনে কোনো {activeTabMeta.label} এন্ট্রি নেই</p>
-                        <p className="text-xs text-gray-400">উপরের ফর্ম থেকে নতুন এন্ট্রি যোগ করুন</p>
+                        <p className="text-sm font-medium text-gray-600">এই দিনে কোনো {activeTabMeta.label} এন্ট্রি নেই</p>
+                        <p className="text-xs text-gray-400">বাঁ পাশের ফর্ম থেকে নতুন এন্ট্রি যোগ করুন</p>
                       </div>
                     </td>
                   </tr>
-                ) : activeList.map(renderRow)}
+                ) : activeList.map((r: any) => (
+                  <tr key={r.id} className="hover:bg-gray-50/80 transition-colors">
+                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-gray-500">
+                      {r.receiptNumber || r.paymentNumber || r.expenseNumber || `#${r.id}`}
+                    </td>
+                    <td className="px-4 py-3.5 font-medium text-gray-900">
+                      {activeTab === 'income' ? (r.customer?.name || '— সাধারণ কাস্টমার')
+                        : activeTab === 'payment' ? (r.supplier?.name || r.employee?.name || '— সাপ্লায়ার')
+                        : (<div><span className="font-bold">{r.category}</span>{r.paidTo && <span className="block text-xs text-gray-400">প্রাপক: {r.paidTo}</span>}</div>)}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-gray-600">{r.bankAccount?.name || '—'}</td>
+                    <td className={`px-4 py-3.5 text-right font-bold ${
+                      activeTab === 'income' ? 'text-emerald-600' : 'text-gray-900'
+                    }`}>
+                      {activeTab === 'income' ? '+' : '−'} {fmt(r.amount)}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-gray-500 max-w-xs truncate">{r.description || '—'}</td>
+                    <td className="px-4 py-3.5 text-center">
+                      <button onClick={() => removeItem(activeTab, r.id)} title="মুছে ফেলুন"
+                        className="p-1.5 rounded-lg hover:bg-rose-50 text-gray-400 hover:text-rose-600 transition">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
