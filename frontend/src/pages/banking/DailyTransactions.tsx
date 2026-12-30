@@ -25,6 +25,7 @@ const TABS: { key: TabKey; label: string; sub: string; color: string; bg: string
 ];
 
 const DailyTransactions: React.FC = () => {
+  const [view, setView]            = useState<'entry' | 'summary'>('entry');
   const [date, setDate]            = useState(today());
   const [activeTab, setActiveTab]  = useState<TabKey>('income');
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
@@ -35,6 +36,13 @@ const DailyTransactions: React.FC = () => {
   const [receipts,   setReceipts]   = useState<any[]>([]);
   const [payments,   setPayments]   = useState<any[]>([]);
   const [expenses,   setExpenses]   = useState<any[]>([]);
+
+  // Summary view: full data + date range
+  const [allReceipts,  setAllReceipts]  = useState<any[]>([]);
+  const [allPayments,  setAllPayments]  = useState<any[]>([]);
+  const [allExpenses,  setAllExpenses]  = useState<any[]>([]);
+  const [fromDate, setFromDate] = useState(today());
+  const [toDate,   setToDate]   = useState(today());
 
   const [loading, setLoading] = useState(false);
   const [saving,  setSaving]  = useState(false);
@@ -79,10 +87,61 @@ const DailyTransactions: React.FC = () => {
     Promise.all(jobs).finally(() => setLoading(false));
   }, [date]);
 
+  // Load full data for the summary (date-range) view
+  useEffect(() => {
+    if (view !== 'summary') return;
+    setLoading(true);
+    Promise.all([
+      api.get('/receipts').then(r => setAllReceipts(r.data || [])).catch(() => setAllReceipts([])),
+      api.get('/payments').then(r => setAllPayments(r.data || [])).catch(() => setAllPayments([])),
+      api.get('/expenses').then(r => setAllExpenses(r.data || [])).catch(() => setAllExpenses([])),
+    ]).finally(() => setLoading(false));
+  }, [view]);
+
   const customerInvoices = useMemo(
     () => invoices.filter((i: any) => i.customerId === Number(form.customerId) && i.status !== 'CANCELLED'),
     [invoices, form.customerId]
   );
+
+  // Group all entries by date within the selected range, for the summary view
+  const summaryDays = useMemo(() => {
+    const dayKey = (d: any): string | null => {
+      if (!d) return null;
+      const dt = new Date(d);
+      if (isNaN(dt.getTime())) return null;
+      return dt.toISOString().split('T')[0];
+    };
+    const map = new Map<string, { income: number; payment: number; expense: number; counts: [number, number, number] }>();
+    const add = (list: any[], kind: 0 | 1 | 2) => {
+      (list || []).forEach((r: any) => {
+        const key = dayKey(r.date);
+        if (!key) return;
+        if (key < fromDate || key > toDate) return;
+        if (!map.has(key)) map.set(key, { income: 0, payment: 0, expense: 0, counts: [0, 0, 0] });
+        const e = map.get(key)!;
+        const amt = Number(r.amount || 0);
+        if (kind === 0) { e.income += amt; e.counts[0] += 1; }
+        if (kind === 1) { e.payment += amt; e.counts[1] += 1; }
+        if (kind === 2) { e.expense += amt; e.counts[2] += 1; }
+      });
+    };
+    add(allReceipts, 0);
+    add(allPayments, 1);
+    add(allExpenses, 2);
+    return Array.from(map.entries())
+      .map(([ds, e]) => ({ date: ds, ...e, net: e.income - e.payment - e.expense }))
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+  }, [allReceipts, allPayments, allExpenses, fromDate, toDate]);
+
+  const summaryTotals = useMemo(() => {
+    return summaryDays.reduce((acc, d) => ({
+      income:  acc.income  + d.income,
+      payment: acc.payment + d.payment,
+      expense: acc.expense + d.expense,
+      entries: acc.entries + d.counts[0] + d.counts[1] + d.counts[2],
+      days:    acc.days + 1,
+    }), { income: 0, payment: 0, expense: 0, entries: 0, days: 0 });
+  }, [summaryDays]);
 
   const totals = useMemo(() => {
     const sum = (arr: any[]) => (arr || []).reduce((s: number, r: any) => s + Number(r?.amount || 0), 0);
@@ -229,15 +288,40 @@ const DailyTransactions: React.FC = () => {
           <p className="text-sm text-gray-500 mt-0.5">এক নজরে আজকের সমস্ত ক্যাশ ইন, ক্যাশ আউট এবং খরচের হিসাব ও এন্ট্রি।</p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2">
-            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
-              className="border-0 focus:ring-0 text-sm bg-transparent font-medium text-gray-800 outline-none cursor-pointer" />
+          {/* View toggle */}
+          <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl border border-gray-200">
+            <button onClick={() => setView('entry')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${view === 'entry' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+              এন্ট্রি
+            </button>
+            <button onClick={() => setView('summary')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${view === 'summary' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+              তারিখ Summary
+            </button>
           </div>
-          <button onClick={() => setDate(today())}
-            className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition shadow-sm">
-            আজ
-          </button>
+
+          {view === 'entry' ? (
+            <>
+              <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2">
+                <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
+                  className="border-0 focus:ring-0 text-sm bg-transparent font-medium text-gray-800 outline-none cursor-pointer" />
+              </div>
+              <button onClick={() => setDate(today())}
+                className="px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition shadow-sm">
+                আজ
+              </button>
+            </>
+          ) : (
+            <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2">
+              <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)}
+                className="border-0 focus:ring-0 text-sm bg-transparent font-medium text-gray-800 outline-none cursor-pointer" />
+              <span className="text-gray-400 text-xs">থেকে</span>
+              <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)}
+                className="border-0 focus:ring-0 text-sm bg-transparent font-medium text-gray-800 outline-none cursor-pointer" />
+            </div>
+          )}
+
           <button onClick={() => window.print()}
             className="px-4 py-2 border border-gray-200 text-gray-700 text-sm font-medium rounded-xl hover:bg-gray-50 transition print:hidden">
             প্রিন্ট
@@ -245,7 +329,86 @@ const DailyTransactions: React.FC = () => {
         </div>
       </div>
 
-      {/* Summary Stat Cards */}
+      {/* ====== DATE SUMMARY VIEW ====== */}
+      {view === 'summary' && (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="bg-white rounded-2xl p-5 border border-emerald-100 shadow-sm">
+              <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wider">মোট আয়</p>
+              <p className="text-xl font-bold text-gray-900 mt-2">+ {fmt(summaryTotals.income)}</p>
+            </div>
+            <div className="bg-white rounded-2xl p-5 border border-blue-100 shadow-sm">
+              <p className="text-xs font-semibold text-blue-600 uppercase tracking-wider">মোট পেমেন্ট</p>
+              <p className="text-xl font-bold text-gray-900 mt-2">− {fmt(summaryTotals.payment)}</p>
+            </div>
+            <div className="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+              <p className="text-xs font-semibold text-rose-600 uppercase tracking-wider">মোট খরচ</p>
+              <p className="text-xl font-bold text-gray-900 mt-2">− {fmt(summaryTotals.expense)}</p>
+            </div>
+            <div className={`rounded-2xl p-5 border shadow-sm ${summaryTotals.income - summaryTotals.payment - summaryTotals.expense >= 0 ? 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white border-transparent' : 'bg-gradient-to-br from-rose-600 to-red-700 text-white border-transparent'}`}>
+              <p className={`text-xs font-medium uppercase tracking-wider ${summaryTotals.income - summaryTotals.payment - summaryTotals.expense >= 0 ? 'text-white/80' : 'text-white/80'}`}>নিট ব্যালেন্স</p>
+              <p className="text-xl font-bold mt-2">{summaryTotals.income - summaryTotals.payment - summaryTotals.expense >= 0 ? '+' : ''}{fmt(summaryTotals.income - summaryTotals.payment - summaryTotals.expense)}</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-gray-900">তারিখ অনুযায়ী Summary</h2>
+                <p className="text-xs text-gray-400 mt-0.5">{fmtDate(fromDate)} – {fmtDate(toDate)} · মোট {summaryTotals.days} দিন, {summaryTotals.entries} টি এন্ট্রি</p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50/70 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-semibold">তারিখ</th>
+                    <th className="text-right px-4 py-3 font-semibold">আয়</th>
+                    <th className="text-right px-4 py-3 font-semibold">পেমেন্ট</th>
+                    <th className="text-right px-4 py-3 font-semibold">খরচ</th>
+                    <th className="text-right px-4 py-3 font-semibold">নিট</th>
+                    <th className="text-center px-4 py-3 font-semibold">এন্ট্রি</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 text-gray-700">
+                  {loading ? (
+                    <tr><td colSpan={6} className="px-4 py-12 text-center text-gray-400">লোড হচ্ছে...</td></tr>
+                  ) : summaryDays.length === 0 ? (
+                    <tr><td colSpan={6} className="px-4 py-16 text-center text-gray-400">এই রেঞ্জে কোনো লেনদেন নেই</td></tr>
+                  ) : summaryDays.map((d) => (
+                    <tr key={d.date} className="hover:bg-gray-50/80 transition-colors">
+                      <td className="px-4 py-3 font-medium text-gray-900 text-xs">{fmtDate(d.date)}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-emerald-600">+ {fmt(d.income)}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-blue-600">− {fmt(d.payment)}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-rose-600">− {fmt(d.expense)}</td>
+                      <td className={`px-4 py-3 text-right font-bold ${d.net >= 0 ? 'text-gray-900' : 'text-rose-600'}`}>{d.net >= 0 ? '+' : ''}{fmt(d.net)}</td>
+                      <td className="px-4 py-3 text-center text-xs text-gray-500">{d.counts[0] + d.counts[1] + d.counts[2]} টি</td>
+                    </tr>
+                  ))}
+                </tbody>
+                {!loading && summaryDays.length > 0 && (
+                  <tfoot>
+                    <tr className="bg-gray-50/70 border-t border-gray-200">
+                      <td className="px-4 py-3 font-bold text-gray-900 text-xs">মোট ({summaryTotals.days} দিন)</td>
+                      <td className="px-4 py-3 text-right font-bold text-emerald-700">+ {fmt(summaryTotals.income)}</td>
+                      <td className="px-4 py-3 text-right font-bold text-blue-700">− {fmt(summaryTotals.payment)}</td>
+                      <td className="px-4 py-3 text-right font-bold text-rose-700">− {fmt(summaryTotals.expense)}</td>
+                      <td className={`px-4 py-3 text-right font-bold ${summaryTotals.income - summaryTotals.payment - summaryTotals.expense >= 0 ? 'text-gray-900' : 'text-rose-700'}`}>
+                        {summaryTotals.income - summaryTotals.payment - summaryTotals.expense >= 0 ? '+' : ''}
+                        {fmt(summaryTotals.income - summaryTotals.payment - summaryTotals.expense)}
+                      </td>
+                      <td className="px-4 py-3 text-center font-bold text-gray-700 text-xs">{summaryTotals.entries} টি</td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Summary Stat Cards (entry view only) */}
+      {view === 'entry' && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-emerald-100 shadow-sm relative overflow-hidden">
           <div className="absolute right-4 top-4 w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
@@ -283,8 +446,10 @@ const DailyTransactions: React.FC = () => {
           <p className="text-xs text-white/70 mt-1">আয় − (পেমেন্ট + খরচ)</p>
         </div>
       </div>
+      )}
 
       {/* Main Grid: Form (Left) & Table (Right) */}
+      {view === 'entry' && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Entry Form Card */}
         <div className="lg:col-span-4 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
@@ -569,6 +734,7 @@ const DailyTransactions: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };
