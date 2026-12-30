@@ -771,9 +771,12 @@ const DailyTransactions: React.FC = () => {
                     </button>
                   </div>
                   <div>
-                    <input value={form.paidTo} onChange={e => setForm({ ...form, paidTo: e.target.value })}
+                    <input list="paidTo-list" value={form.paidTo} onChange={e => setForm({ ...form, paidTo: e.target.value })}
                       placeholder="নাম বা প্রতিষ্ঠানের বিবরণ"
                       className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
+                    <datalist id="paidTo-list">
+                      {paidTos.map(pt => <option key={pt} value={pt} />)}
+                    </datalist>
                   </div>
                 </>
               )}
