@@ -5,13 +5,24 @@ const fmt = (n: number) => '৳' + Number(n || 0).toLocaleString('en-BD', { mini
 const today = () => new Date().toISOString().split('T')[0];
 const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString('en-GB') : '-';
 
-const EXPENSE_CATEGORIES = [
+const STORAGE_KEY = 'expense_categories';
+
+const DEFAULT_EXPENSE_CATEGORIES = [
   'নাস্তা / খাবার', 'যাতায়াত ভাড়া', 'বাড়ি ভাড়া', 'বিদ্যুৎ বিল', 'পানি বিল',
   'গ্যাস বিল', 'ইন্টারনেট বিল', 'মোবাইল বিল', 'হার্ডওয়্যার',
   'লেকার ও পলিস মালামাল', 'কাঠ / কাঁচামাল', 'মেশিনারি রিপেয়ার',
   'অফিস সাপ্লাই', 'বিজ্ঞাপন / মার্কেটিং', 'আইনি / পেশাদার',
   'ব্যাংক চার্জ', 'বিমা', 'অন্যান্য',
 ];
+
+const loadExpenseCategories = (): string[] => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return DEFAULT_EXPENSE_CATEGORIES;
+    const cats: string[] = JSON.parse(saved);
+    return Array.isArray(cats) && cats.length > 0 ? cats : DEFAULT_EXPENSE_CATEGORIES;
+  } catch { return DEFAULT_EXPENSE_CATEGORIES; }
+};
 
 type TabKey = 'income' | 'payment' | 'expense';
 
@@ -47,6 +58,43 @@ const DailyTransactions: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [saving,  setSaving]  = useState(false);
   const [search,  setSearch]  = useState('');
+
+  // Expense category management (shared with Expenses page via localStorage)
+  const [categories, setCategories] = useState<string[]>(loadExpenseCategories);
+  const [catModal, setCatModal]     = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [editCat, setEditCat]       = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState('');
+
+  const persistCategories = (cats: string[]) => {
+    setCategories(cats);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cats));
+  };
+
+  const addCategory = () => {
+    const name = newCatName.trim();
+    if (!name || categories.includes(name)) return;
+    persistCategories([...categories, name]);
+    setNewCatName('');
+  };
+
+  const startEditCat = (cat: string) => { setEditCat(cat); setEditCatName(cat); };
+
+  const saveEditCat = () => {
+    const name = editCatName.trim();
+    if (!name || !editCat) return;
+    if (name === editCat) { setEditCat(null); return; }
+    if (categories.includes(name)) return;
+    persistCategories(categories.map(c => c === editCat ? name : c));
+    setForm((f: any) => ({ ...f, category: f.category === editCat ? name : f.category }));
+    setEditCat(null);
+  };
+
+  const removeCategory = (cat: string) => {
+    if (!window.confirm(`"${cat}" ক্যাটাগরি মুছে ফেলতে চান?`)) return;
+    persistCategories(categories.filter(c => c !== cat));
+    setForm((f: any) => ({ ...f, category: f.category === cat ? '' : f.category }));
+  };
 
   const [form, setForm] = useState<any>({
     date, bankAccountId: '', customerId: '', salesInvoiceId: '',
@@ -566,11 +614,18 @@ const DailyTransactions: React.FC = () => {
               {activeTab === 'expense' && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">খরচের খাত (Category) *</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-gray-600">খরচের খাত (Category) *</label>
+                      <button type="button" onClick={() => setCatModal(true)}
+                        className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1">
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                        ক্যাটাগরি তালিকা
+                      </button>
+                    </div>
                     <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
                       <option value="">— ক্যাটাগরি বাছাই করুন —</option>
-                      {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                      {categories.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </div>
                   <div>
@@ -734,6 +789,39 @@ const DailyTransactions: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
+      {/* Category Management Modal */}
+      {catModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">খরচের খাত ব্যবস্থাপনা</h3>
+            <div className="flex gap-2 mb-4">
+              <input value={newCatName} onChange={e => setNewCatName(e.target.value)}
+                placeholder="নতুন ক্যাটাগরি"
+                className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+              <button onClick={addCategory} className="px-3 py-2 bg-rose-600 text-white rounded-lg text-sm font-semibold">+</button>
+            </div>
+            <div className="max-h-60 overflow-y-auto space-y-2">
+              {categories.map(c => (
+                <div key={c} className="flex items-center gap-2 px-3 py-2 bg-gray-50 rounded-lg">
+                  {editCat === c ? (
+                    <input value={editCatName} onChange={e => setEditCatName(e.target.value)}
+                      className="flex-1 px-2 py-1 rounded border border-gray-200 text-sm" />
+                  ) : (
+                    <span className="flex-1 text-sm">{c}</span>
+                  )}
+                  {editCat === c ? (
+                    <button onClick={saveEditCat} className="text-emerald-600 text-xs font-semibold">Save</button>
+                  ) : (
+                    <button onClick={() => startEditCat(c)} className="text-blue-600 text-xs font-semibold">Edit</button>
+                  )}
+                  <button onClick={() => removeCategory(c)} className="text-rose-500 text-xs font-semibold">Delete</button>
+                </div>
+              ))}
+            </div>
+            <button onClick={() => setCatModal(false)} className="w-full mt-6 py-2 bg-gray-100 rounded-lg text-sm font-semibold">বন্ধ করুন</button>
+          </div>
+        </div>
       )}
     </div>
   );
