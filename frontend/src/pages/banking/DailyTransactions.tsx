@@ -76,6 +76,18 @@ const DailyTransactions: React.FC = () => {
   const [editCat, setEditCat]       = useState<string | null>(null);
   const [editCatName, setEditCatName] = useState('');
 
+  // Category transaction view
+  const [catViewModal, setCatViewModal] = useState(false);
+  const [catViewName, setCatViewName]   = useState('');
+
+  // Customer transaction view (Income)
+  const [custViewModal, setCustViewModal] = useState(false);
+  const [custViewName, setCustViewName]   = useState('');
+
+  // Supplier transaction view (Payment)
+  const [supViewModal, setSupViewModal] = useState(false);
+  const [supViewName, setSupViewName]   = useState('');
+
   // PaidTo management
   const [paidTos, setPaidTos] = useState<string[]>(loadPaidTos);
   const [paidToModal, setPaidToModal]     = useState(false);
@@ -909,9 +921,15 @@ const DailyTransactions: React.FC = () => {
                       {r.receiptNumber || r.paymentNumber || r.expenseNumber || `#${r.id}`}
                     </td>
                     <td className="px-4 py-3.5 font-medium text-gray-900">
-                      {activeTab === 'income' ? (r.customer?.name || '— সাধারণ কাস্টমার')
-                        : activeTab === 'payment' ? (r.supplier?.name || r.employee?.name || '— সাপ্লায়ার')
-                        : (<div><span className="font-bold">{r.category}</span>{r.paidTo && <span className="block text-xs text-gray-400">প্রাপক: {r.paidTo}</span>}</div>)}
+                      {activeTab === 'income' ? (
+                        <button onClick={() => { setCustViewName(r.customer?.name || '— সাধারণ কাস্টমার'); setCustViewModal(true); }} className="text-indigo-600 hover:underline">
+                          {r.customer?.name || '— সাধারণ কাস্টমার'}
+                        </button>
+                      ) : activeTab === 'payment' ? (
+                        <button onClick={() => { setSupViewName(r.supplier?.name || r.employee?.name || '— সাপ্লায়ার'); setSupViewModal(true); }} className="text-indigo-600 hover:underline">
+                          {r.supplier?.name || r.employee?.name || '— সাপ্লায়ার'}
+                        </button>
+                      ) : (<div><span className="font-bold">{r.category}</span>{r.paidTo && <span className="block text-xs text-gray-400">প্রাপক: {r.paidTo}</span>}</div>)}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-gray-600">{r.bankAccount?.name || '—'}</td>
                     <td className={`px-4 py-3.5 text-right font-bold ${
@@ -961,13 +979,142 @@ const DailyTransactions: React.FC = () => {
                   {editCat === c ? (
                     <button onClick={saveEditCat} className="text-emerald-600 text-xs font-semibold">Save</button>
                   ) : (
-                    <button onClick={() => startEditCat(c)} className="text-blue-600 text-xs font-semibold">Edit</button>
+                    <>
+                      <button onClick={() => { setCatViewName(c); setCatViewModal(true); }} className="text-indigo-600 text-xs font-semibold">View</button>
+                      <button onClick={() => startEditCat(c)} className="text-blue-600 text-xs font-semibold">Edit</button>
+                    </>
                   )}
                   <button onClick={() => removeCategory(c)} className="text-rose-500 text-xs font-semibold">Delete</button>
                 </div>
               ))}
             </div>
             <button onClick={() => setCatModal(false)} className="w-full mt-6 py-2 bg-gray-100 rounded-lg text-sm font-semibold">বন্ধ করুন</button>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Transaction View Modal */}
+      {custViewModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-2xl shadow-xl max-h-[85vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">{custViewName} — সমস্ত ইনকাম</h3>
+            {(() => {
+              const items = receipts.filter(r => (r.customer?.name || '— সাধারণ কাস্টমার') === custViewName);
+              const total = items.reduce((s, r) => s + Number(r.amount || 0), 0);
+              return (
+                <>
+                  <div className="mb-4 flex items-center justify-between">
+                    <span className="text-sm text-gray-500">মোট {items.length} টি এন্ট্রি</span>
+                    <span className="text-base font-bold text-emerald-600">মোট: ৳{Number(total).toLocaleString('en-BD', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase">
+                        <tr><th className="text-left px-3 py-2">তারিখ</th><th className="text-left px-3 py-2">অ্যাকাউন্ট</th><th className="text-left px-3 py-2">বিবরণ</th><th className="text-right px-3 py-2">অ্যামাউন্ট</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {items.length === 0 ? <tr><td colSpan={4} className="text-center py-8 text-gray-400">কোনো লেনদেন নেই</td></tr>
+                          : items.map((r: any) => (
+                            <tr key={r.id} className="hover:bg-gray-50">
+                              <td className="px-3 py-2 text-gray-600">{fmtDate(r.date)}</td>
+                              <td className="px-3 py-2 text-gray-900">{r.bankAccount?.name || '—'}</td>
+                              <td className="px-3 py-2 text-gray-500 max-w-xs truncate">{r.description || '—'}</td>
+                              <td className="px-3 py-2 text-right font-bold text-emerald-600">{fmt(r.amount)}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
+            <button onClick={() => setCustViewModal(false)} className="w-full mt-6 py-2 bg-gray-100 rounded-lg text-sm font-semibold">বন্ধ করুন</button>
+          </div>
+        </div>
+      )}
+
+      {/* Supplier Transaction View Modal */}
+      {supViewModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-2xl shadow-xl max-h-[85vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">{supViewName} — সমস্ত পেমেন্ট</h3>
+            {(() => {
+              const items = payments.filter(p => (p.supplier?.name || p.employee?.name || '— সাপ্লায়ার') === supViewName);
+              const total = items.reduce((s, p) => s + Number(p.amount || 0), 0);
+              return (
+                <>
+                  <div className="mb-4 flex items-center justify-between">
+                    <span className="text-sm text-gray-500">মোট {items.length} টি এন্ট্রি</span>
+                    <span className="text-base font-bold text-blue-600">মোট: ৳{Number(total).toLocaleString('en-BD', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase">
+                        <tr><th className="text-left px-3 py-2">তারিখ</th><th className="text-left px-3 py-2">অ্যাকাউন্ট</th><th className="text-left px-3 py-2">বিবরণ</th><th className="text-right px-3 py-2">অ্যামাউন্ট</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {items.length === 0 ? <tr><td colSpan={4} className="text-center py-8 text-gray-400">কোনো লেনদেন নেই</td></tr>
+                          : items.map((p: any) => (
+                            <tr key={p.id} className="hover:bg-gray-50">
+                              <td className="px-3 py-2 text-gray-600">{fmtDate(p.date)}</td>
+                              <td className="px-3 py-2 text-gray-900">{p.bankAccount?.name || '—'}</td>
+                              <td className="px-3 py-2 text-gray-500 max-w-xs truncate">{p.description || '—'}</td>
+                              <td className="px-3 py-2 text-right font-bold text-blue-600">{fmt(p.amount)}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
+            <button onClick={() => setSupViewModal(false)} className="w-full mt-6 py-2 bg-gray-100 rounded-lg text-sm font-semibold">বন্ধ করুন</button>
+          </div>
+        </div>
+      )}
+
+      {/* Category Transaction View Modal */}
+      {catViewModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-2xl shadow-xl max-h-[85vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">{catViewName} — সমস্ত লেনদেন</h3>
+            {(() => {
+              const items = expenses.filter(e => e.category === catViewName);
+              const total = items.reduce((s, e) => s + Number(e.amount || 0), 0);
+              return (
+                <>
+                  <div className="mb-4 flex items-center justify-between">
+                    <span className="text-sm text-gray-500">মোট {items.length} টি এন্ট্রি</span>
+                    <span className="text-base font-bold text-red-600">মোট: ৳{Number(total).toLocaleString('en-BD', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase">
+                        <tr>
+                          <th className="text-left px-3 py-2">তারিখ</th>
+                          <th className="text-left px-3 py-2">প্রাপক</th>
+                          <th className="text-left px-3 py-2">বিবরণ</th>
+                          <th className="text-right px-3 py-2">অ্যামাউন্ট</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50">
+                        {items.length === 0 ? (
+                          <tr><td colSpan={4} className="text-center py-8 text-gray-400">কোনো লেনদেন নেই</td></tr>
+                        ) : items.map((e: any) => (
+                          <tr key={e.id} className="hover:bg-gray-50">
+                            <td className="px-3 py-2 text-gray-600">{fmtDate(e.date)}</td>
+                            <td className="px-3 py-2 text-gray-900 font-medium">{e.paidTo || '—'}</td>
+                            <td className="px-3 py-2 text-gray-500 max-w-xs truncate">{e.description || '—'}</td>
+                            <td className="px-3 py-2 text-right font-bold text-red-600">{fmt(e.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
+            <button onClick={() => setCatViewModal(false)} className="w-full mt-6 py-2 bg-gray-100 rounded-lg text-sm font-semibold">বন্ধ করুন</button>
           </div>
         </div>
       )}
