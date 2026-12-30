@@ -311,6 +311,9 @@ const DailyTransactions: React.FC = () => {
                   <option value="">— অ্যাকাউন্ট বাছাই করুন —</option>
                   {bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
+                <p className="text-[11px] text-gray-400 mt-1 leading-snug">
+                  কাস্টমার ক্যাশ দিলে "Cash in Hand" বেছে নিন, ব্যাংক ট্রান্সফার দিলে সেই ব্যাংক অ্যাকাউন্টটি সিলেক্ট করুন — টাকা সেই অ্যাকাউন্টেই যাবে।
+                </p>
               </div>
 
               {activeTab === 'income' && (
