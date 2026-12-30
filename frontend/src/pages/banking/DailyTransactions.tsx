@@ -44,6 +44,7 @@ const DailyTransactions: React.FC = () => {
     date, bankAccountId: '', customerId: '', salesInvoiceId: '',
     supplierId: '', purchaseInvoiceId: '', category: '',
     amount: '', description: '', reference: '', paidTo: '',
+    customerName: '', supplierName: '',
   });
 
   // Load reference data
@@ -101,10 +102,37 @@ const DailyTransactions: React.FC = () => {
     }
     setSaving(true);
     try {
+      let customerId = form.customerId || undefined;
+      let supplierId = form.supplierId || undefined;
+
+      // Resolve typed customer name → existing or new customer
+      if (activeTab === 'income' && !customerId && form.customerName?.trim()) {
+        const existing = customers.find((c: any) => c.name?.trim().toLowerCase() === form.customerName.trim().toLowerCase());
+        if (existing) {
+          customerId = existing.id;
+        } else {
+          const created = await api.post('/customers', { name: form.customerName.trim() });
+          customerId = created.data?.id;
+          setCustomers((prev) => [...prev, created.data]);
+        }
+      }
+
+      // Resolve typed supplier name → existing or new supplier
+      if (activeTab === 'payment' && !supplierId && form.supplierName?.trim()) {
+        const existing = suppliers.find((s: any) => s.name?.trim().toLowerCase() === form.supplierName.trim().toLowerCase());
+        if (existing) {
+          supplierId = existing.id;
+        } else {
+          const created = await api.post('/suppliers', { name: form.supplierName.trim() });
+          supplierId = created.data?.id;
+          setSuppliers((prev) => [...prev, created.data]);
+        }
+      }
+
       if (activeTab === 'income') {
         await api.post('/receipts', {
           date: form.date, bankAccountId: form.bankAccountId,
-          customerId: form.customerId || undefined,
+          customerId,
           salesInvoiceId: form.salesInvoiceId || undefined,
           amount: Number(form.amount),
           description: form.description, reference: form.reference,
@@ -112,7 +140,7 @@ const DailyTransactions: React.FC = () => {
       } else if (activeTab === 'payment') {
         await api.post('/payments', {
           date: form.date, bankAccountId: form.bankAccountId,
-          supplierId: form.supplierId || undefined,
+          supplierId,
           purchaseInvoiceId: form.purchaseInvoiceId || undefined,
           amount: Number(form.amount),
           description: form.description, reference: form.reference,
@@ -130,7 +158,8 @@ const DailyTransactions: React.FC = () => {
       setForm((f: any) => ({
         ...f, amount: '', description: '', reference: '',
         customerId: '', salesInvoiceId: '', supplierId: '',
-        purchaseInvoiceId: '', category: '', paidTo: ''
+        purchaseInvoiceId: '', category: '', paidTo: '',
+        customerName: '', supplierName: ''
       }));
 
       // Reload data
@@ -287,7 +316,21 @@ const DailyTransactions: React.FC = () => {
               {activeTab === 'income' && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">কাস্টমার (ঐচ্ছিক)</label>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">কাস্টমারের নাম লিখুন</label>
+                    <input value={form.customerName}
+                      onChange={e => setForm({ ...form, customerName: e.target.value, customerId: '' })}
+                      onBlur={(e) => {
+                        const q = e.target.value.trim().toLowerCase();
+                        if (q) {
+                          const match = customers.find((c: any) => c.name?.trim().toLowerCase() === q);
+                          if (match) setForm((f: any) => ({ ...f, customerId: match.id }));
+                        }
+                      }}
+                      placeholder="নাম লিখুন (নতুন কাস্টমার হলে auto-create হবে)"
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">অথবা কাস্টমার বাছাই করুন</label>
                     <select value={form.customerId} onChange={e => setForm({ ...form, customerId: e.target.value, salesInvoiceId: '' })}
                       className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
                       <option value="">— যেকোনো কাস্টমার —</option>
@@ -310,14 +353,30 @@ const DailyTransactions: React.FC = () => {
               )}
 
               {activeTab === 'payment' && (
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">সাপ্লায়ার (ঐচ্ছিক)</label>
-                  <select value={form.supplierId} onChange={e => setForm({ ...form, supplierId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
-                    <option value="">— যেকোনো সাপ্লায়ার —</option>
-                    {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">সাপ্লায়ারের নাম লিখুন</label>
+                    <input value={form.supplierName}
+                      onChange={e => setForm({ ...form, supplierName: e.target.value, supplierId: '' })}
+                      onBlur={(e) => {
+                        const q = e.target.value.trim().toLowerCase();
+                        if (q) {
+                          const match = suppliers.find((s: any) => s.name?.trim().toLowerCase() === q);
+                          if (match) setForm((f: any) => ({ ...f, supplierId: match.id }));
+                        }
+                      }}
+                      placeholder="নাম লিখুন (নতুন সাপ্লায়ার হলে auto-create হবে)"
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">অথবা সাপ্লায়ার বাছাই করুন</label>
+                    <select value={form.supplierId} onChange={e => setForm({ ...form, supplierId: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
+                      <option value="">— যেকোনো সাপ্লায়ার —</option>
+                      {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
+                </>
               )}
 
               {activeTab === 'expense' && (
