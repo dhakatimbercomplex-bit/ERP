@@ -1,0 +1,9 @@
+-- AlterTable
+ALTER TABLE "Receipt" ADD COLUMN "chequeBank" TEXT,
+ADD COLUMN "chequeDate" DATETIME(3),
+ADD COLUMN "paidByCheque" BOOLEAN NOT NULL DEFAULT 0;
+
+-- AlterTable
+ALTER TABLE "Payment" ADD COLUMN "chequeBank" TEXT,
+ADD COLUMN "chequeDate" DATETIME(3),
+ADD COLUMN "paidByCheque" BOOLEAN NOT NULL DEFAULT 0;

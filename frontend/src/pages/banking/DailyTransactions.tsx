@@ -45,6 +45,7 @@ const DailyTransactions: React.FC = () => {
     supplierId: '', purchaseInvoiceId: '', category: '',
     amount: '', description: '', reference: '', paidTo: '',
     customerName: '', supplierName: '',
+    paidByCheque: false, chequeBank: '', chequeDate: '',
   });
 
   // Load reference data
@@ -129,6 +130,12 @@ const DailyTransactions: React.FC = () => {
         }
       }
 
+      const chequePayload = {
+        paidByCheque: Boolean(form.paidByCheque),
+        chequeBank:   form.paidByCheque ? form.chequeBank : undefined,
+        chequeDate:   form.paidByCheque ? form.chequeDate : undefined,
+      };
+
       if (activeTab === 'income') {
         await api.post('/receipts', {
           date: form.date, bankAccountId: form.bankAccountId,
@@ -136,6 +143,7 @@ const DailyTransactions: React.FC = () => {
           salesInvoiceId: form.salesInvoiceId || undefined,
           amount: Number(form.amount),
           description: form.description, reference: form.reference,
+          ...chequePayload,
         });
       } else if (activeTab === 'payment') {
         await api.post('/payments', {
@@ -144,6 +152,7 @@ const DailyTransactions: React.FC = () => {
           purchaseInvoiceId: form.purchaseInvoiceId || undefined,
           amount: Number(form.amount),
           description: form.description, reference: form.reference,
+          ...chequePayload,
         });
       } else {
         await api.post('/expenses', {
@@ -159,7 +168,8 @@ const DailyTransactions: React.FC = () => {
         ...f, amount: '', description: '', reference: '',
         customerId: '', salesInvoiceId: '', supplierId: '',
         purchaseInvoiceId: '', category: '', paidTo: '',
-        customerName: '', supplierName: ''
+        customerName: '', supplierName: '',
+        paidByCheque: false, chequeBank: '', chequeDate: ''
       }));
 
       // Reload data
@@ -439,6 +449,34 @@ const DailyTransactions: React.FC = () => {
                   placeholder="সংক্ষিপ্ত বিবরণ..."
                   className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
               </div>
+
+              {(activeTab === 'income' || activeTab === 'payment') && (
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 space-y-2.5">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input type="checkbox" checked={Boolean(form.paidByCheque)}
+                      onChange={e => setForm({ ...form, paidByCheque: e.target.checked })}
+                      className="w-4 h-4 rounded accent-indigo-600" />
+                    <span className="text-xs font-semibold text-indigo-800">চেক দিয়েছে / দেওয়া হলো</span>
+                  </label>
+                  {form.paidByCheque && (
+                    <>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-600 mb-1">কোন ব্যাংকের চেক</label>
+                        <input value={form.chequeBank}
+                          onChange={e => setForm({ ...form, chequeBank: e.target.value })}
+                          placeholder="যেমন: ডাচ ব্যাংক, সোনালী, ইয়াহু..."
+                          className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition" />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-600 mb-1">চেকের তারিখ</label>
+                        <input type="date" value={form.chequeDate}
+                          onChange={e => setForm({ ...form, chequeDate: e.target.value })}
+                          className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition" />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <button type="submit" disabled={saving}

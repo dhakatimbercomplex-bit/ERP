@@ -159,6 +159,9 @@ model Receipt {
   amount          Float
   description     String?
   reference       String?
+  paidByCheque    Boolean     @default(false)
+  chequeBank      String?
+  chequeDate      DateTime?
   branchId        Int           @default(1)
   branch          Branch        @relation(fields: [branchId], references: [id])
   createdAt       DateTime      @default(now())
@@ -201,6 +204,9 @@ model Payment {
   amount             Float
   description        String?
   reference          String?
+  paidByCheque       Boolean         @default(false)
+  chequeBank         String?
+  chequeDate         DateTime?
   branchId           Int              @default(1)
   branch             Branch           @relation(fields: [branchId], references: [id])
   createdAt          DateTime         @default(now())

@@ -55,7 +55,7 @@ export const getAll = async (req: AuthRequest, res: Response): Promise<void> => 
 
 export const create = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { date, bankAccountId, supplierId, employeeId, payslipId, purchaseInvoiceId, amount, description, reference } = req.body;
+    const { date, bankAccountId, supplierId, employeeId, payslipId, purchaseInvoiceId, amount, description, reference, paidByCheque, chequeBank, chequeDate } = req.body;
     const paymentNumber = await getNextNumber();
     const amt = Number(amount);
 
@@ -88,6 +88,9 @@ export const create = async (req: AuthRequest, res: Response): Promise<void> => 
           amount:      amt,
           description: description || null,
           reference:   reference   || null,
+          paidByCheque: Boolean(paidByCheque) || false,
+          chequeBank:   paidByCheque ? (chequeBank || null) : null,
+          chequeDate:   paidByCheque && chequeDate ? new Date(chequeDate) : null,
           branchId:    getCreateBranchId(req),
         }
       });
@@ -102,7 +105,7 @@ export const create = async (req: AuthRequest, res: Response): Promise<void> => 
 
 export const update = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { date, bankAccountId, supplierId, employeeId, payslipId, purchaseInvoiceId, amount, description, reference } = req.body;
+    const { date, bankAccountId, supplierId, employeeId, payslipId, purchaseInvoiceId, amount, description, reference, paidByCheque, chequeBank, chequeDate } = req.body;
     const old = await prisma.payment.findUnique({ where: { id: Number(req.params.id) } });
     if (!old) { res.status(404).json({ message: 'Not found' }); return; }
 

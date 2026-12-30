@@ -53,7 +53,7 @@ export const getAll = async (req: AuthRequest, res: Response): Promise<void> => 
 
 export const create = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { date, bankAccountId, customerId, salesInvoiceId, amount, description, reference } = req.body;
+    const { date, bankAccountId, customerId, salesInvoiceId, amount, description, reference, paidByCheque, chequeBank, chequeDate } = req.body;
     const receiptNumber = await getNextNumber();
     const amt = Number(amount);
 
@@ -86,6 +86,9 @@ export const create = async (req: AuthRequest, res: Response): Promise<void> => 
           amount:         amt,
           description:    description || null,
           reference:      reference   || null,
+          paidByCheque:   Boolean(paidByCheque) || false,
+          chequeBank:     paidByCheque ? (chequeBank || null) : null,
+          chequeDate:     paidByCheque && chequeDate ? new Date(chequeDate) : null,
           branchId:       getCreateBranchId(req),
         }
       });
