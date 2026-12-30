@@ -975,7 +975,7 @@ export default function Reports() {
           {activeTab === 'cashflow' && cashflow && (
             <div className="space-y-5">
               {/* Summary cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-white rounded-xl border border-green-200 p-5">
                   <p className="text-sm text-gray-500 mb-1">মোট Cash আসা (Inflow)</p>
                   <p className="text-2xl font-bold text-green-600">৳ {fmt(cashflow.netInflow)}</p>
@@ -986,16 +986,16 @@ export default function Reports() {
                   <p className="text-2xl font-bold text-red-600">৳ {fmt(cashflow.netOutflow)}</p>
                   <p className="text-xs text-gray-400 mt-1">{cashflow.details.payments} payments + expenses + salaries</p>
                 </div>
-                <div className={`bg-white rounded-xl border p-5 ${cashflow.netCash >= 0 ? 'border-red-200' : 'border-red-300'}`}>
+                <div className={`bg-white rounded-xl border p-5 ${cashflow.netCash >= 0 ? 'border-green-200' : 'border-red-200'}`}>
                   <p className="text-sm text-gray-500 mb-1">Net Cash Flow</p>
-                  <p className={`text-2xl font-bold ${cashflow.netCash >= 0 ? 'text-red-600' : 'text-red-600'}`}>৳ {fmt(cashflow.netCash)}</p>
+                  <p className={`text-2xl font-bold ${cashflow.netCash >= 0 ? 'text-green-600' : 'text-red-600'}`}>৳ {fmt(cashflow.netCash)}</p>
                   <p className="text-xs text-gray-400 mt-1">{cashflow.netCash >= 0 ? '✅ Positive' : '⚠️ Negative'}</p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
                 {/* Inflows breakdown */}
-                <div className="bg-white rounded-xl border border-gray-200 p-5">
+                <div className="bg-white rounded-xl border border-gray-200 p-5 min-w-0">
                   <SectionTitle>Cash আসার উৎস (Inflows)</SectionTitle>
                   <div className="space-y-2 text-sm">
                     {[
@@ -1003,20 +1003,23 @@ export default function Reports() {
                       { label: 'Loan গ্রহণ (নতুন)',       value: cashflow.inflows.loanReceived },
                       { label: 'Loan পরিশোধ পাওয়া',      value: cashflow.inflows.loanRepayBack },
                     ].map(row => (
-                      <div key={row.label} className="flex justify-between py-1.5 border-b border-gray-50">
-                        <span className="text-gray-600 flex items-center gap-2"><ArrowUpCircle size={13} className="text-green-500"/>{row.label}</span>
-                        <span className="font-semibold text-green-600">৳ {fmt(row.value)}</span>
+                      <div key={row.label} className="flex justify-between py-1.5 border-b border-gray-50 gap-2">
+                        <span className="text-gray-600 flex items-center gap-2 truncate">
+                          <ArrowUpCircle size={13} className="text-green-500 shrink-0"/>
+                          <span className="truncate">{row.label}</span>
+                        </span>
+                        <span className="font-semibold text-green-600 whitespace-nowrap">৳ {fmt(row.value)}</span>
                       </div>
                     ))}
-                    <div className="flex justify-between py-1.5 bg-green-50 rounded px-2 font-bold text-green-800">
+                    <div className="flex justify-between py-1.5 bg-green-50 rounded px-2 font-bold text-green-800 gap-2">
                       <span>মোট Inflow</span>
-                      <span>৳ {fmt(cashflow.netInflow)}</span>
+                      <span className="whitespace-nowrap">৳ {fmt(cashflow.netInflow)}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Outflows breakdown */}
-                <div className="bg-white rounded-xl border border-gray-200 p-5">
+                <div className="bg-white rounded-xl border border-gray-200 p-5 min-w-0">
                   <SectionTitle>Cash যাওয়ার খাত (Outflows)</SectionTitle>
                   <div className="space-y-2 text-sm">
                     {[
@@ -1026,14 +1029,17 @@ export default function Reports() {
                       { label: 'Loan প্রদান (নতুন)',       value: cashflow.outflows.loanGiven },
                       { label: 'Loan পরিশোধ করা',         value: cashflow.outflows.loanRepayPaid },
                     ].map(row => (
-                      <div key={row.label} className="flex justify-between py-1.5 border-b border-gray-50">
-                        <span className="text-gray-600 flex items-center gap-2"><ArrowDownCircle size={13} className="text-red-500"/>{row.label}</span>
-                        <span className="font-semibold text-red-600">৳ {fmt(row.value)}</span>
+                      <div key={row.label} className="flex justify-between py-1.5 border-b border-gray-50 gap-2">
+                        <span className="text-gray-600 flex items-center gap-2 truncate">
+                          <ArrowDownCircle size={13} className="text-red-500 shrink-0"/>
+                          <span className="truncate">{row.label}</span>
+                        </span>
+                        <span className="font-semibold text-red-600 whitespace-nowrap">৳ {fmt(row.value)}</span>
                       </div>
                     ))}
-                    <div className="flex justify-between py-1.5 bg-red-50 rounded px-2 font-bold text-red-800">
+                    <div className="flex justify-between py-1.5 bg-red-50 rounded px-2 font-bold text-red-800 gap-2">
                       <span>মোট Outflow</span>
-                      <span>৳ {fmt(cashflow.netOutflow)}</span>
+                      <span className="whitespace-nowrap">৳ {fmt(cashflow.netOutflow)}</span>
                     </div>
                   </div>
                 </div>
