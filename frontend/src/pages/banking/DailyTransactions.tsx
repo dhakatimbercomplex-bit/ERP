@@ -337,6 +337,12 @@ const DailyTransactions: React.FC = () => {
                       {customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">অর্ডার নম্বর (Order No) — ঐচ্ছিক</label>
+                    <input value={form.reference} onChange={e => setForm({ ...form, reference: e.target.value })}
+                      placeholder="যেমন: ORD-1234"
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
+                  </div>
                   {form.customerId && customerInvoices.length > 0 && (
                     <div>
                       <label className="block text-xs font-semibold text-gray-600 mb-1">ইনভয়েস (ঐচ্ছিক)</label>
