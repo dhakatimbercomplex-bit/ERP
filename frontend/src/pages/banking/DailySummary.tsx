@@ -68,7 +68,7 @@ export default function DailySummary() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">দৈনিক সারসংক্ষেপ (Daily Summary)</h1>
           <p className="text-sm text-gray-500 mt-0.5">
-            মোট নগদ ঢুকন, বের computers ও নিট ব্যালেন্স — তারিখ অনুযায়ী
+            মোট নগদ ঢুকন, বের যাওয়া ও নিট ব্যালেন্স — তারিখ অনুযায়ী
           </p>
         </div>
         <button

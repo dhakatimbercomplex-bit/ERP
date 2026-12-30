@@ -10,7 +10,7 @@ const Layout: React.FC = () => {
   return (
     <div className="flex min-h-screen bg-gray-50">
       <Sidebar collapsed={collapsed} />
-      <div className={`flex-1 flex flex-col transition-all duration-300 ${collapsed ? 'ml-16' : 'ml-64'}`}>
+      <div className={`flex-1 min-w-0 flex flex-col transition-all duration-300 ${collapsed ? 'ml-16' : 'ml-64'}`}>
         <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-6 sticky top-0 z-20">
           <button
             onClick={() => setCollapsed(!collapsed)}
