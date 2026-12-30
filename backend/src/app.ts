@@ -34,6 +34,7 @@ import loanRoutes from './routes/loans';
 import documentRoutes from './routes/documents';
 import branchRoutes from './routes/branches';
 import attendanceRoutes from './routes/attendance';
+import chequeRoutes from './routes/cheques';
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -76,6 +77,7 @@ app.use('/api/loans', loanRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/branches', branchRoutes);
 app.use('/api/attendance', attendanceRoutes);
+app.use('/api/cheques', chequeRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'OK', message: 'Accounting API is running' });

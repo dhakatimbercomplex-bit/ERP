@@ -30,6 +30,7 @@ import DepreciationEntries from './pages/assets/DepreciationEntries';
 import JournalEntries from './pages/accounting/JournalEntries';
 import Reports from './pages/reports/Reports';
 import DailyTransactions from './pages/banking/DailyTransactions';
+import ChequeManagement from './pages/banking/ChequeManagement';
 import Payslips from './pages/employees/Payslips';
 import Salary from './pages/employees/Salary';
 import Attendance from './pages/employees/Attendance';
@@ -66,6 +67,7 @@ function AppRoutes() {
         <Route path="settings" element={<Settings />} />
         <Route path="bank-accounts" element={<BankAccounts />} />
         <Route path="daily-transactions" element={<DailyTransactions />} />
+        <Route path="cheques" element={<ChequeManagement />} />
         <Route path="bank-accounts/:id" element={<BankAccountStatement />} />
         <Route path="receipts" element={<Receipts />} />
         <Route path="payments" element={<Payments />} />

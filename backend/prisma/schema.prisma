@@ -43,6 +43,7 @@ model Branch {
   loans              Loan[]
   journalEntries     JournalEntry[]
   attendances        Attendance[]
+  cheques            Cheque[]
 }
 
 model User {
@@ -98,6 +99,27 @@ model Account {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   journalLines   JournalLine[]
+}
+
+model Cheque {
+  id              Int      @id @default(autoincrement())
+  chequeNumber    String
+  chequeDate      DateTime
+  amount          Float    @default(0)
+  payee           String
+  chequeType      String   @default("Payment") // Payment (outgoing), Receipt (incoming)
+  status          String   @default("Pending") // Pending, Paid, Dishonoured, Cancelled
+  bankAccountName String?
+  bankName        String?
+  reference       String?
+  notes           String?
+  dueDate         DateTime?
+  branchId        Int      @default(1)
+  branch          Branch   @relation(fields: [branchId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([chequeNumber, chequeDate])
 }
 
 model BankAccount {
