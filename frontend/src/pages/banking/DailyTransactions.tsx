@@ -6,6 +6,7 @@ const today = () => new Date().toISOString().split('T')[0];
 const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString('en-GB') : '-';
 
 const STORAGE_KEY = 'expense_categories';
+const STORAGE_KEY_PAID_TOS = 'paid_tos';
 
 const DEFAULT_EXPENSE_CATEGORIES = [
   'নাস্তা / খাবার', 'যাতায়াত ভাড়া', 'বাড়ি ভাড়া', 'বিদ্যুৎ বিল', 'পানি বিল',
@@ -22,6 +23,15 @@ const loadExpenseCategories = (): string[] => {
     const cats: string[] = JSON.parse(saved);
     return Array.isArray(cats) && cats.length > 0 ? cats : DEFAULT_EXPENSE_CATEGORIES;
   } catch { return DEFAULT_EXPENSE_CATEGORIES; }
+};
+
+const loadPaidTos = (): string[] => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_PAID_TOS);
+    if (!saved) return [];
+    const pts: string[] = JSON.parse(saved);
+    return Array.isArray(pts) ? pts : [];
+  } catch { return []; }
 };
 
 type TabKey = 'income' | 'payment' | 'expense';
@@ -66,9 +76,21 @@ const DailyTransactions: React.FC = () => {
   const [editCat, setEditCat]       = useState<string | null>(null);
   const [editCatName, setEditCatName] = useState('');
 
+  // PaidTo management
+  const [paidTos, setPaidTos] = useState<string[]>(loadPaidTos);
+  const [paidToModal, setPaidToModal]     = useState(false);
+  const [newPaidToName, setNewPaidToName] = useState('');
+  const [editPaidTo, setEditPaidTo]       = useState<string | null>(null);
+  const [editPaidToName, setEditPaidToName] = useState('');
+
   const persistCategories = (cats: string[]) => {
     setCategories(cats);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cats));
+  };
+
+  const persistPaidTos = (pts: string[]) => {
+    setPaidTos(pts);
+    localStorage.setItem(STORAGE_KEY_PAID_TOS, JSON.stringify(pts));
   };
 
   const addCategory = () => {
@@ -94,6 +116,31 @@ const DailyTransactions: React.FC = () => {
     if (!window.confirm(`"${cat}" ক্যাটাগরি মুছে ফেলতে চান?`)) return;
     persistCategories(categories.filter(c => c !== cat));
     setForm((f: any) => ({ ...f, category: f.category === cat ? '' : f.category }));
+  };
+
+  const addPaidTo = () => {
+    const name = newPaidToName.trim();
+    if (!name || paidTos.includes(name)) return;
+    persistPaidTos([...paidTos, name]);
+    setNewPaidToName('');
+  };
+
+  const startEditPaidTo = (pt: string) => { setEditPaidTo(pt); setEditPaidToName(pt); };
+
+  const saveEditPaidTo = () => {
+    const name = editPaidToName.trim();
+    if (!name || !editPaidTo) return;
+    if (name === editPaidTo) { setEditPaidTo(null); return; }
+    if (paidTos.includes(name)) return;
+    persistPaidTos(paidTos.map(pt => pt === editPaidTo ? name : pt));
+    setForm((f: any) => ({ ...f, paidTo: f.paidTo === editPaidTo ? name : f.paidTo }));
+    setEditPaidTo(null);
+  };
+
+  const removePaidTo = (pt: string) => {
+    if (!window.confirm(`"${pt}" প্রাপক মুছে ফেলতে চান?`)) return;
+    persistPaidTos(paidTos.filter(p => p !== pt));
+    setForm((f: any) => ({ ...f, paidTo: f.paidTo === pt ? '' : f.paidTo }));
   };
 
   const [form, setForm] = useState<any>({
@@ -305,6 +352,93 @@ const DailyTransactions: React.FC = () => {
       if (type === 'expense') setExpenses(expenses.filter(x => x.id !== id));
     } catch (err: any) {
       alert('মুছে ফেলা যায়নি');
+    }
+  };
+
+  // Edit transaction modal state
+  const [editModal, setEditModal] = useState(false);
+  const [editItem, setEditItem] = useState<{ type: TabKey; id: number; data: any } | null>(null);
+  const [editForm, setEditForm] = useState<any>({});
+
+  const openEditItem = (type: TabKey, item: any) => {
+    setEditItem({ type, id: item.id, data: item });
+    setEditForm({
+      date: item.date,
+      bankAccountId: item.bankAccountId || '',
+      amount: String(item.amount || ''),
+      description: item.description || '',
+      reference: item.reference || '',
+      customerId: item.customerId || '',
+      salesInvoiceId: item.salesInvoiceId || '',
+      supplierId: item.supplierId || '',
+      purchaseInvoiceId: item.purchaseInvoiceId || '',
+      category: item.category || '',
+      paidTo: item.paidTo || '',
+      paidByCheque: Boolean(item.paidByCheque),
+      chequeBank: item.chequeBank || '',
+      chequeDate: item.chequeDate || '',
+      customerName: item.customer?.name || '',
+      supplierName: item.supplier?.name || '',
+    });
+    setEditModal(true);
+  };
+
+  const updateItem = async () => {
+    if (!editItem) return;
+    if (!editForm.amount || Number(editForm.amount) <= 0) {
+      alert('সঠিক অ্যামাউন্ট দিন');
+      return;
+    }
+    setSaving(true);
+    try {
+      const endpoint = editItem.type === 'income' ? '/receipts'
+        : editItem.type === 'payment' ? '/payments' : '/expenses';
+
+      if (editItem.type === 'income') {
+        await api.put(`${endpoint}/${editItem.id}`, {
+          date: editForm.date, bankAccountId: editForm.bankAccountId,
+          customerId: editForm.customerId || undefined,
+          salesInvoiceId: editForm.salesInvoiceId || undefined,
+          amount: Number(editForm.amount),
+          description: editForm.description, reference: editForm.reference,
+          paidByCheque: Boolean(editForm.paidByCheque),
+          chequeBank: editForm.paidByCheque ? editForm.chequeBank : undefined,
+          chequeDate: editForm.paidByCheque ? editForm.chequeDate : undefined,
+        });
+      } else if (editItem.type === 'payment') {
+        await api.put(`${endpoint}/${editItem.id}`, {
+          date: editForm.date, bankAccountId: editForm.bankAccountId,
+          supplierId: editForm.supplierId || undefined,
+          purchaseInvoiceId: editForm.purchaseInvoiceId || undefined,
+          amount: Number(editForm.amount),
+          description: editForm.description, reference: editForm.reference,
+          paidByCheque: Boolean(editForm.paidByCheque),
+          chequeBank: editForm.paidByCheque ? editForm.chequeBank : undefined,
+          chequeDate: editForm.paidByCheque ? editForm.chequeDate : undefined,
+        });
+      } else {
+        await api.put(`${endpoint}/${editItem.id}`, {
+          date: editForm.date, bankAccountId: editForm.bankAccountId,
+          category: editForm.category || 'অন্যান্য', paidTo: editForm.paidTo,
+          amount: Number(editForm.amount),
+          description: editForm.description, reference: editForm.reference,
+        });
+      }
+
+      // Reload current date's lists
+      const [r, p, ex] = await Promise.all([
+        api.get('/receipts', { params: { date } }),
+        api.get('/payments', { params: { date } }),
+        api.get('/expenses', { params: { date } }),
+      ]);
+      setReceipts(r.data || []);
+      setPayments(p.data || []);
+      setExpenses(ex.data || []);
+      setEditModal(false);
+    } catch (err: any) {
+      alert('আপডেট করতে সমস্যা হয়েছে: ' + (err?.response?.data?.message || err.message));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -628,8 +762,15 @@ const DailyTransactions: React.FC = () => {
                       {categories.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                   </div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-gray-600">প্রাপক / কাকে দেওয়া হলো</label>
+                    <button type="button" onClick={() => setPaidToModal(true)}
+                      className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1">
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                      তালিকা
+                    </button>
+                  </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">প্রাপক / কাকে দেওয়া হলো</label>
                     <input value={form.paidTo} onChange={e => setForm({ ...form, paidTo: e.target.value })}
                       placeholder="নাম বা প্রতিষ্ঠানের বিবরণ"
                       className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition" />
@@ -777,10 +918,14 @@ const DailyTransactions: React.FC = () => {
                     </td>
                     <td className="px-4 py-3.5 text-xs text-gray-500 max-w-xs truncate">{r.description || '—'}</td>
                     <td className="px-4 py-3.5 text-center">
-                      <button onClick={() => removeItem(activeTab, r.id)} title="মুছে ফেলুন"
-                        className="p-1.5 rounded-lg hover:bg-rose-50 text-gray-400 hover:text-rose-600 transition">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                      </button>
+                      <div className="flex gap-2 justify-center">
+                        <button onClick={() => openEditItem(activeTab, r)} className="text-gray-400 hover:text-blue-600 transition" title="এডিট">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        </button>
+                        <button onClick={() => removeItem(activeTab, r.id)} className="text-gray-400 hover:text-red-600 transition" title="মুছে ফেলুন">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -820,6 +965,131 @@ const DailyTransactions: React.FC = () => {
               ))}
             </div>
             <button onClick={() => setCatModal(false)} className="w-full mt-6 py-2 bg-gray-100 rounded-lg text-sm font-semibold">বন্ধ করুন</button>
+          </div>
+        </div>
+      )}
+
+      {/* PaidTo Management Modal */}
+      {paidToModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">প্রাপক / কাকে দেওয়া হলো ব্যবস্থাপনা</h3>
+            <div className="flex gap-2 mb-4">
+              <input value={newPaidToName} onChange={e => setNewPaidToName(e.target.value)}
+                placeholder="নতুন প্রাপকের নাম"
+                className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+              <button onClick={addPaidTo} className="px-3 py-2 bg-rose-600 text-white rounded-lg text-sm font-semibold">+</button>
+            </div>
+            <div className="max-h-60 overflow-y-auto space-y-2">
+              {paidTos.map(pt => (
+                <div key={pt} className="flex items-center gap-2 px-3 py-2 bg-gray-50 rounded-lg">
+                  {editPaidTo === pt ? (
+                    <input value={editPaidToName} onChange={e => setEditPaidToName(e.target.value)}
+                      className="flex-1 px-2 py-1 rounded border border-gray-200 text-sm" />
+                  ) : (
+                    <span className="flex-1 text-sm">{pt}</span>
+                  )}
+                  {editPaidTo === pt ? (
+                    <button onClick={saveEditPaidTo} className="text-emerald-600 text-xs font-semibold">Save</button>
+                  ) : (
+                    <button onClick={() => startEditPaidTo(pt)} className="text-blue-600 text-xs font-semibold">Edit</button>
+                  )}
+                  <button onClick={() => removePaidTo(pt)} className="text-rose-500 text-xs font-semibold">Delete</button>
+                </div>
+              ))}
+            </div>
+            <button onClick={() => setPaidToModal(false)} className="w-full mt-6 py-2 bg-gray-100 rounded-lg text-sm font-semibold">বন্ধ করুন</button>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Transaction Modal */}
+      {editModal && editItem && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-gray-900 mb-4">এন্ট্রি এডিট করুন</h3>
+            <form onSubmit={updateItem} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">তারিখ</label>
+                <input type="date" value={editForm.date} onChange={e => setEditForm({ ...editForm, date: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">ব্যাংক / ক্যাশ অ্যাকাউন্ট</label>
+                <select value={editForm.bankAccountId} onChange={e => setEditForm({ ...editForm, bankAccountId: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none">
+                  <option value="">— বাছাই করুন —</option>
+                  {bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
+
+              {editItem.type === 'income' && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">কাস্টমার</label>
+                  <select value={editForm.customerId} onChange={e => setEditForm({ ...editForm, customerId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none">
+                    <option value="">— বেছে নিন —</option>
+                    {customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+              )}
+
+              {editItem.type === 'payment' && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">সাপ্লায়ার</label>
+                  <select value={editForm.supplierId} onChange={e => setEditForm({ ...editForm, supplierId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none">
+                    <option value="">— বেছে নিন —</option>
+                    {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+              )}
+
+              {editItem.type === 'expense' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">খরচের খাত</label>
+                    <select value={editForm.category} onChange={e => setEditForm({ ...editForm, category: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none">
+                      <option value="">— বেছে নিন —</option>
+                      {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">প্রাপক / কাকে দেওয়া হলো</label>
+                    <input value={editForm.paidTo} onChange={e => setEditForm({ ...editForm, paidTo: e.target.value })}
+                      placeholder="নাম বা প্রতিষ্ঠানের বিবরণ"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none" />
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">অ্যামাউন্ট (৳)</label>
+                <input type="number" min="0" step="0.01" value={editForm.amount}
+                  onChange={e => setEditForm({ ...editForm, amount: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">বিবরণ / নোট</label>
+                <input value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })}
+                  placeholder="সংক্ষিপ্ত বিবরণ..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">রেফারেন্স</label>
+                <input value={editForm.reference} onChange={e => setEditForm({ ...editForm, reference: e.target.value })}
+                  placeholder="রেফারেন্স নম্বর"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none" />
+              </div>
+
+              <div className="flex gap-2 justify-end pt-2 border-t border-gray-100">
+                <button type="button" onClick={() => setEditModal(false)}
+                  className="px-4 py-2 bg-gray-100 text-gray-900 rounded-lg text-sm font-semibold hover:bg-gray-200 transition">বাতিল</button>
+                <button type="submit" disabled={saving}
+                  className="px-6 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition disabled:opacity-50">সংরক্ষণ করুন</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
