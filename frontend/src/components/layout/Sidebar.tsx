@@ -26,6 +26,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { label: 'Bank Accounts', path: '/bank-accounts', icon: <BankIcon /> },
       { label: 'Daily Transactions', path: '/daily-transactions', icon: <TransferIcon /> },
+      { label: 'Daily Summary', path: '/daily-summary', icon: <TransferIcon /> },
       { label: 'Receipts', path: '/receipts', icon: <ReceiptIcon /> },
       { label: 'Payments', path: '/payments', icon: <PaymentIcon /> },
       { label: 'Expenses', path: '/expenses', icon: <ExpenseIcon /> },
