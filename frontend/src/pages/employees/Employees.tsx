@@ -387,26 +387,15 @@ const Employees: React.FC = () => {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex gap-1">
-                    {/* View */}
-                    <button onClick={() => openView(emp)} title="View" className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                    </button>
-                    {/* Edit */}
-                    <button onClick={() => openEdit(emp)} title="Edit" className="p-1.5 rounded hover:bg-green-50 text-gray-400 hover:text-green-600">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                    </button>
-                    {/* 💰 Payroll */}
-                    <button onClick={() => openPayroll(emp)} title="Payroll / Payslips"
-                      className="p-1.5 rounded hover:bg-purple-50 text-gray-400 hover:text-purple-600">
+                    {/* 💸 Advance */}
+                    <button onClick={() => openAdvance(emp)} title="Give Advance / Weekly Payment"
+                      className="p-1.5 rounded hover:bg-amber-100 text-amber-600 border border-amber-200">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                       </svg>
                     </button>
-                    {/* 💸 Advance */}
-                    <button onClick={() => openAdvance(emp)} title="Give Advance"
-                      className="p-1.5 rounded hover:bg-amber-50 text-gray-400 hover:text-amber-600">
-                      <PlusCircle className="w-4 h-4" />
-                    </button>
+                    {/* View */}
+                    <button onClick={() => openView(emp)} title="View" className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600">
                     {/* 📎 Attachment */}
                     <button
                       title={emp.attachmentPath ? 'Attachment আছে' : 'Image Attach করুন'}
