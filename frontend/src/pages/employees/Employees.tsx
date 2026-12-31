@@ -84,6 +84,33 @@ const Employees: React.FC = () => {
   const [advSaving,    setAdvSaving]    = useState(false);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
 
+  // Inline cell editing state
+  const [inlineCell, setInlineCell] = useState<{ empId: number; field: string } | null>(null);
+  const [inlineValue, setInlineValue] = useState<string>('');
+
+  const startInline = (emp: any, field: string) => {
+    setInlineCell({ empId: emp.id, field });
+    setInlineValue(emp[field] != null ? String(emp[field]).split('T')[0] : '');
+  };
+
+  const cancelInline = () => { setInlineCell(null); setInlineValue(''); };
+
+  const saveInline = async (emp: any, field: string, value: string) => {
+    try {
+      let payload: any = {};
+      if (field === 'basicSalary') payload = { basicSalary: Number(value) || 0 };
+      else if (field === 'joiningDate') payload = { joiningDate: value || null };
+      else if (field === 'isActive') payload = { isActive: value === 'true' };
+      else payload = { [field]: value };
+      await api.put(`/employees/${emp.id}`, payload);
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, [field]: field === 'basicSalary' ? (Number(value) || 0) : (field === 'joiningDate' ? (value || null) : (field === 'isActive' ? value === 'true' : value)) } : e));
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Save failed');
+    } finally {
+      cancelInline();
+    }
+  };
+
   useEffect(() => {
     api.get('/bank-accounts').then(r => {
       setBankAccounts(r.data || []);
@@ -364,26 +391,102 @@ const Employees: React.FC = () => {
           <tbody className="divide-y divide-gray-50">
             {filtered.length === 0 ? (
               <tr><td colSpan={17} className="text-center py-12 text-gray-400">No employees found.</td></tr>
-            ) : filtered.map(emp => (
+            ) : filtered.map(emp => {
+              const isEdit = (field: string) => !!inlineCell && inlineCell.empId === emp.id && inlineCell.field === field;
+              return (
               <tr key={emp.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 font-medium text-gray-500">{emp.code}</td>
+                {/* Name (click to edit) */}
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-full bg-red-100 text-red-700 flex items-center justify-center text-xs font-bold flex-shrink-0">
-                      {emp.name.charAt(0).toUpperCase()}
+                      {(isEdit('name') ? inlineValue : emp.name).charAt(0).toUpperCase()}
                     </div>
-                    <span className="font-medium text-gray-800">{emp.name}</span>
+                    {isEdit('name') ? (
+                      <input autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+                        onBlur={() => saveInline(emp, 'name', inlineValue)}
+                        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') cancelInline(); }}
+                        className="border border-red-400 rounded px-1 py-0.5 text-sm w-28" />
+                    ) : (
+                      <span className="font-medium text-gray-800 cursor-pointer hover:underline" onClick={() => startInline(emp, 'name')}>{emp.name}</span>
+                    )}
                   </div>
                 </td>
-                <td className="px-4 py-3 text-gray-600">{emp.designation || '-'}</td>
-                <td className="px-4 py-3 text-gray-600">{emp.department || '-'}</td>
-                <td className="px-4 py-3 text-gray-600">{emp.phone || '-'}</td>
-                <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{fmtDate(emp.joiningDate)}</td>
-                <td className="px-4 py-3 font-semibold text-gray-800">{fmt(emp.basicSalary)}</td>
+                {/* Designation */}
+                <td className="px-4 py-3 text-gray-600">
+                  {isEdit('designation') ? (
+                    <select autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+                      onBlur={() => saveInline(emp, 'designation', inlineValue)}
+                      onKeyDown={e => { if (e.key === 'Escape') cancelInline(); }}
+                      className="border border-red-400 rounded px-1 py-0.5 text-sm">
+                      {DESIGNATIONS.map(d => <option key={d}>{d}</option>)}
+                    </select>
+                  ) : (
+                    <span className="cursor-pointer hover:underline" onClick={() => startInline(emp, 'designation')}>{emp.designation || '-'}</span>
+                  )}
+                </td>
+                {/* Department */}
+                <td className="px-4 py-3 text-gray-600">
+                  {isEdit('department') ? (
+                    <select autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+                      onBlur={() => saveInline(emp, 'department', inlineValue)}
+                      onKeyDown={e => { if (e.key === 'Escape') cancelInline(); }}
+                      className="border border-red-400 rounded px-1 py-0.5 text-sm">
+                      {DEPARTMENTS.map(d => <option key={d}>{d}</option>)}
+                    </select>
+                  ) : (
+                    <span className="cursor-pointer hover:underline" onClick={() => startInline(emp, 'department')}>{emp.department || '-'}</span>
+                  )}
+                </td>
+                {/* Phone */}
+                <td className="px-4 py-3 text-gray-600">
+                  {inlineCell?.empId === emp.id && inlineCell.field === 'phone' ? (
+                    <input autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+                      onBlur={() => saveInline(emp, 'phone', inlineValue)}
+                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') cancelInline(); }}
+                      className="border border-red-400 rounded px-1 py-0.5 text-sm w-24" />
+                  ) : (
+                    <span className="cursor-pointer hover:underline" onClick={() => startInline(emp, 'phone')}>{emp.phone || '-'}</span>
+                  )}
+                </td>
+                {/* Joining Date */}
+                <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
+                  {inlineCell?.empId === emp.id && inlineCell.field === 'joiningDate' ? (
+                    <input type="date" autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+                      onBlur={() => saveInline(emp, 'joiningDate', inlineValue)}
+                      onKeyDown={e => { if (e.key === 'Escape') cancelInline(); }}
+                      className="border border-red-400 rounded px-1 py-0.5 text-sm" />
+                  ) : (
+                    <span className="cursor-pointer hover:underline" onClick={() => startInline(emp, 'joiningDate')}>{fmtDate(emp.joiningDate)}</span>
+                  )}
+                </td>
+                {/* Basic Salary */}
+                <td className="px-4 py-3 font-semibold text-gray-800">
+                  {inlineCell?.empId === emp.id && inlineCell.field === 'basicSalary' ? (
+                    <input type="number" autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+                      onBlur={() => saveInline(emp, 'basicSalary', inlineValue)}
+                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') cancelInline(); }}
+                      className="border border-red-400 rounded px-1 py-0.5 text-sm w-20" />
+                  ) : (
+                    <span className="cursor-pointer hover:underline" onClick={() => startInline(emp, 'basicSalary')}>{fmt(emp.basicSalary)}</span>
+                  )}
+                </td>
+                {/* Status toggle */}
                 <td className="px-4 py-3">
-                  <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${emp.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                    {emp.isActive ? 'Active' : 'Inactive'}
-                  </span>
+                  {inlineCell?.empId === emp.id && inlineCell.field === 'isActive' ? (
+                    <select autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+                      onBlur={() => saveInline(emp, 'isActive', inlineValue)}
+                      onKeyDown={e => { if (e.key === 'Escape') cancelInline(); }}
+                      className="border border-red-400 rounded px-1 py-0.5 text-sm">
+                      <option value="true">Active</option>
+                      <option value="false">Inactive</option>
+                    </select>
+                  ) : (
+                    <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 ${emp.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}
+                      onClick={() => startInline(emp, 'isActive')}>
+                      {emp.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
