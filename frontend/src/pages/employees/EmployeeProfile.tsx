@@ -47,25 +47,108 @@ interface Employee {
 
 const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
+interface AttendanceStat {
+  Present: number;
+  Absent: number;
+  Late: number;
+  HalfDay: number;
+  Holiday: number;
+  Leave: number;
+}
+
+interface LoanRow {
+  id: number;
+  loanNumber: string;
+  principalAmount: number;
+  totalRepaid: number;
+  outstanding: number;
+  status: string;
+  startDate: string;
+}
+
+interface RepaymentRow {
+  id: number;
+  repaymentNumber: string;
+  date: string;
+  amount: number;
+}
+
+interface OvertimeRow {
+  id: number;
+  date: string;
+  overtimeHours: number;
+  overtimeRate: number;
+}
+
 export default function EmployeeProfile() {
   const { id } = useParams<{ id: string }>();
   const [emp, setEmp] = useState<Employee | null>(null);
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [attStats, setAttStats] = useState<AttendanceStat | null>(null);
+  const [loans, setLoans] = useState<LoanRow[]>([]);
+  const [weeklyTotal, setWeeklyTotal] = useState(0);
+  const [otHours, setOtHours] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [monthYear, setMonthYear] = useState<{month: number; year: number} | null>(null);
+
+  const loadEmployee = async () => {
+    if (!id) return;
+    try {
+      const res = await api.get(`/employees/${id}`);
+      setEmp(res.data);
+    } catch (e: any) {
+      setError(e?.response?.data?.message || 'Failed to load employee');
+    }
+  };
 
   useEffect(() => {
     if (!id) return;
-    (async () => {
-      try {
-        const res = await api.get(`/employees/${id}`);
-        setEmp(res.data);
-      } catch (e: any) {
-        setError(e?.response?.data?.message || 'Failed to load employee');
-      }
-    })();
+    loadEmployee();
+
+    const now = new Date();
+    const defaultMonth = now.getMonth() + 1;
+    const defaultYear = now.getFullYear();
+    setMonthYear({ month: defaultMonth, year: defaultYear });
+
+    const jobs = [
+      api.get('/attendance/summary', { params: { month: defaultMonth, year: defaultYear, employeeId: Number(id) } }),
+      api.get('/loans', { params: { employeeId: Number(id) } }),
+    ];
+
+    Promise.all(jobs).then(([a, l]) => {
+      const summaryMap: Record<number, AttendanceStat> = a.data || {};
+      setAttStats(summaryMap[Number(id)] || null);
+      const allLoans: any[] = l.data || [];
+      const empLoansRaw = allLoans.filter((loan: any) => loan.employeeId === Number(id) || loan.employee?.id === Number(id));
+      const empLoans: LoanRow[] = empLoansRaw.map((loan: any) => ({
+        id: loan.id,
+        loanNumber: loan.loanNumber,
+        principalAmount: Number(loan.principalAmount || 0),
+        totalRepaid: Number(loan.totalRepaid || 0),
+        outstanding: Number(loan.outstanding || 0),
+        status: loan.status,
+        startDate: loan.startDate,
+      }));
+      setLoans(empLoans);
+      // Weekly total from loans' weeklyDeduction
+      const weeklySum = empLoansRaw.reduce((s: number, loan: any) => s + Number(loan.weeklyDeduction || 0), 0);
+      setWeeklyTotal(weeklySum);
+    }).catch(() => {});
+
+    // Overtime from attendance records
+    api.get('/attendance', { params: { month: defaultMonth, year: defaultYear, employeeId: Number(id) } })
+      .then(r => {
+        const records: any[] = r.data || [];
+        let hours = 0;
+        records.forEach(rec => {
+          hours += Number(rec.overtimeHours || 0);
+        });
+        setOtHours(hours);
+      }).catch(() => {});
   }, [id]);
+
 
   const handleUpload = async (file: File) => {
     if (!id) return;
@@ -214,6 +297,56 @@ export default function EmployeeProfile() {
             </div>
           )}
           {notice && <p className="text-xs text-gray-600 mt-3">{notice}</p>}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Attendance + Overtime */}
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h2 className="text-lg font-semibold text-gray-900 mb-4">Attendance & Overtime ({monthYear ? `${MONTH_LABELS[monthYear.month - 1]} ${monthYear.year}` : ''})</h2>
+          {attStats ? (
+            <div className="grid grid-cols-3 gap-3 text-sm">
+              {(['Present','Absent','Late','HalfDay','Holiday','Leave'] as const).map(k => (
+                <div key={k} className="bg-gray-50 rounded-lg p-3 border border-gray-100">
+                  <p className="text-xs text-gray-500">{k}</p>
+                  <p className="text-lg font-bold text-gray-900">{attStats[k] || 0}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-gray-400">কোনো উপস্থিতি রেকর্ড নেই</p>
+          )}
+          <div className="mt-4 border-t border-gray-100 pt-3 text-sm">
+            <div className="flex justify-between"><span className="text-gray-600">মোট ওভারটাইম ঘণ্টা</span><span className="font-bold text-gray-900">{otHours} hr</span></div>
+            <div className="flex justify-between mt-1"><span className="text-gray-600">ওভারটাইম টাকা</span><span className="font-bold text-green-700">{fmt(otHours * emp.overtimeRatePerHour)}</span></div>
+          </div>
+        </div>
+
+        {/* Loans + Weekly */}
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h2 className="text-lg font-semibold text-gray-900 mb-4">Loans & Weekly Payments</h2>
+          <div className="mb-3 text-sm">
+            <div className="flex justify-between"><span className="text-gray-600">সাপ্তাহিক মোট কিস্তি</span><span className="font-bold text-gray-900">{fmt(weeklyTotal)}</span></div>
+          </div>
+          {loans.length === 0 ? (
+            <p className="text-sm text-gray-400">কোনো লোন নেই</p>
+          ) : (
+            <div className="space-y-2 text-sm">
+              {loans.map(l => (
+                <div key={l.id} className="border border-gray-100 rounded-lg p-3 bg-gray-50">
+                  <div className="flex justify-between font-medium text-gray-900">
+                    <span>{l.loanNumber}</span>
+                    <span className={l.status === 'Paid' ? 'text-green-700' : 'text-red-600'}>{l.status}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-gray-500 mt-1">
+                    <span>মূল: {fmt(l.principalAmount)}</span>
+                    <span>পরিশোধ: {fmt(l.totalRepaid)}</span>
+                    <span>বাকি: {fmt(l.outstanding)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

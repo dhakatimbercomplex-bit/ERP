@@ -19,10 +19,11 @@ const getNextRepaymentNumber = async () => {
 
 export const getAll = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { type, status } = req.query;
+    const { type, status, employeeId } = req.query;
     const where: any = { ...getBranchFilter(req) };
     if (type)   where.type   = type as string;
     if (status) where.status = status as string;
+    if (employeeId) where.employeeId = Number(employeeId);
 
     const loans = await prisma.loan.findMany({
       where,
