@@ -30,7 +30,7 @@ export const getAll = async (req: AuthRequest, res: Response): Promise<void> => 
       include: {
         bankAccount: { select: { name: true } },
         employee:    { select: { id: true, name: true, code: true } },
-        repayments:  true,
+        repayments:  { include: { bankAccount: { select: { name: true } } } },
       },
       orderBy: { startDate: 'desc' },
     });
@@ -286,8 +286,11 @@ export const updateRepayment = async (req: AuthRequest, res: Response): Promise<
 // ── Auto weekly deduction ────────────────────────────────────
 export const processWeeklyDeductions = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const employeeId = req.query.employeeId ? Number(req.query.employeeId) : (req.body?.employeeId ? Number(req.body.employeeId) : null);
+    const where: any = { ...getBranchFilter(req), status: { not: 'Paid' }, weeklyDeduction: { gt: 0 } };
+    if (employeeId) where.employeeId = employeeId;
     const loans = await prisma.loan.findMany({
-      where: { ...getBranchFilter(req), status: { not: 'Paid' }, weeklyDeduction: { gt: 0 } },
+      where,
       include: { repayments: true },
     });
 

@@ -463,6 +463,40 @@ export const generateBulk = async (req: AuthRequest, res: Response): Promise<voi
   } catch (error) { res.status(500).json({ message: 'Server error', error }); }
 };
 
+/** Apply a salary deduction to the employee's active loans (no bank balance change) */
+export const applyLoanDeductions = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { employeeId, amount } = req.body;
+    const loans = await prisma.loan.findMany({
+      where: { employeeId: Number(employeeId), status: { not: 'Paid' } },
+      include: { repayments: true },
+      orderBy: { id: 'asc' },
+    });
+
+    let remaining = Number(amount || 0);
+    let applied = 0;
+    for (const loan of loans) {
+      if (remaining <= 0) break;
+      const paid = loan.repayments.reduce((s, r) => s + Number(r.principal || 0), 0);
+      const due = Math.max(0, Number(loan.principalAmount) - paid);
+      const take = Math.min(remaining, due);
+      if (take <= 0) continue;
+
+      const repaymentNumber = await getNextRepaymentNumber();
+      await prisma.loanRepayment.create({
+        data: { repaymentNumber, loanId: loan.id, date: new Date(), amount: take, principal: take, interest: 0, description: 'সাপ্তাহিক লোন কর্তন' },
+      });
+      remaining -= take;
+      applied += take;
+      const totalPaid = paid + take;
+      const newStatus = totalPaid >= Number(loan.principalAmount) - 0.01 ? 'Paid' : 'Partial';
+      await prisma.loan.update({ where: { id: loan.id }, data: { status: newStatus } });
+    }
+
+    res.json({ applied });
+  } catch (error) { res.status(500).json({ message: 'Server error', error }); }
+};
+
 /** Outstanding loan balance per employee (Active/Partial loans) */
 export const getLoanBalance = async (req: AuthRequest, res: Response): Promise<void> => {
   try {

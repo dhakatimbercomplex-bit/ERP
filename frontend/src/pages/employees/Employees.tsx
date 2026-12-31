@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { PlusCircle } from 'lucide-react';
 import api, { API_BASE_URL } from '../../api/axios';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
@@ -74,6 +75,50 @@ const Employees: React.FC = () => {
   const [paySaving,     setPaySaving]     = useState(false);
   const [deletePayId,   setDeletePayId]   = useState<number | null>(null);
   const [payTab,        setPayTab]        = useState<'payslips'|'history'>('payslips');
+
+  // Advance payment
+  const [advModal,     setAdvModal]     = useState<any>(null);
+  const [advAmount,    setAdvAmount]    = useState('');
+  const [advDate,      setAdvDate]      = useState(new Date().toISOString().split('T')[0]);
+  const [advBank,      setAdvBank]      = useState('');
+  const [advSaving,    setAdvSaving]    = useState(false);
+  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
+
+  useEffect(() => {
+    api.get('/bank-accounts').then(r => {
+      setBankAccounts(r.data || []);
+      setAdvBank((r.data || [])[0]?.id?.toString() || '');
+    }).catch(() => {});
+  }, []);
+
+  const openAdvance = (emp: any) => {
+    setAdvModal(emp);
+    setAdvAmount('');
+    setAdvDate(new Date().toISOString().split('T')[0]);
+  };
+
+  const handleAdvanceSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdvSaving(true);
+    try {
+      await api.post('/loans', {
+        type: 'given',
+        partyName: advModal.name,
+        partyType: 'Person',
+        employeeId: advModal.id,
+        principalAmount: Number(advAmount),
+        interestRate: 0,
+        weeklyDeduction: 0,
+        startDate: advDate,
+        bankAccountId: Number(advBank),
+        description: 'Advance payment',
+      });
+      setAdvModal(null);
+      alert(`${advModal.name} কে ৳${Number(advAmount).toLocaleString('en-BD')} advance দেওয়া হয়েছে।`);
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Error');
+    } finally { setAdvSaving(false); }
+  };
 
   const load = () => {
     api.get('/employees').then(r => setEmployees(r.data)).catch(() => {}).finally(() => setLoading(false));
@@ -356,6 +401,11 @@ const Employees: React.FC = () => {
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
+                    </button>
+                    {/* 💸 Advance */}
+                    <button onClick={() => openAdvance(emp)} title="Give Advance"
+                      className="p-1.5 rounded hover:bg-amber-50 text-gray-400 hover:text-amber-600">
+                      <PlusCircle className="w-4 h-4" />
                     </button>
                     {/* 📎 Attachment */}
                     <button
@@ -936,6 +986,58 @@ const Employees: React.FC = () => {
         }}
         title="Delete Employee" message="Are you sure you want to delete this employee?"
       />
+
+      {/* ── Advance Payment Modal ────────────────────────────── */}
+      <Modal
+        isOpen={advModal !== null}
+        onClose={() => setAdvModal(null)}
+        title={`Give Advance — ${advModal?.name}`}
+      >
+        <form onSubmit={handleAdvanceSave} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Amount (৳)</label>
+            <input
+              type="number" step="0.01" min="1" required
+              value={advAmount} onChange={e => setAdvAmount(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              placeholder="Enter advance amount"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+            <input
+              type="date" required
+              value={advDate} onChange={e => setAdvDate(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Bank Account</label>
+            <select
+              value={advBank} onChange={e => setAdvBank(e.target.value)} required
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              {bankAccounts.map(b => (
+                <option key={b.id} value={b.id}>{b.name} ({fmt(b.balance)})</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button" onClick={() => setAdvModal(null)}
+              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit" disabled={advSaving || !advBank}
+              className="flex-1 px-4 py-2 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-700 disabled:opacity-50"
+            >
+              {advSaving ? 'Saving...' : 'Give Advance'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* ── Force Delete Modal ───────────────────────────────── */}
       {deleteInfo && (

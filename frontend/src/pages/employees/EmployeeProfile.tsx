@@ -64,6 +64,14 @@ interface LoanRow {
   outstanding: number;
   status: string;
   startDate: string;
+  weeklyDeduction?: number;
+}
+
+interface WeeklyPay {
+  id: number;
+  loanNumber: string;
+  date: string;
+  amount: number;
 }
 
 interface RepaymentRow {
@@ -88,6 +96,7 @@ export default function EmployeeProfile() {
   const [notice, setNotice] = useState('');
   const [attStats, setAttStats] = useState<AttendanceStat | null>(null);
   const [loans, setLoans] = useState<LoanRow[]>([]);
+  const [weeklyPayments, setWeeklyPayments] = useState<WeeklyPay[]>([]);
   const [weeklyTotal, setWeeklyTotal] = useState(0);
   const [otHours, setOtHours] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -130,11 +139,23 @@ export default function EmployeeProfile() {
         outstanding: Number(loan.outstanding || 0),
         status: loan.status,
         startDate: loan.startDate,
+        weeklyDeduction: loan.weeklyDeduction ? Number(loan.weeklyDeduction) : undefined,
       }));
       setLoans(empLoans);
       // Weekly total from loans' weeklyDeduction
       const weeklySum = empLoansRaw.reduce((s: number, loan: any) => s + Number(loan.weeklyDeduction || 0), 0);
       setWeeklyTotal(weeklySum);
+      // Recent weekly payments (repayments tagged as auto deduction or weekly)
+      const wp: WeeklyPay[] = [];
+      empLoansRaw.forEach((loan: any) => {
+        (loan.repayments || []).forEach((r: any) => {
+          if (r.description === 'Auto weekly deduction' || r.weeklyPayment) {
+            wp.push({ id: r.id, loanNumber: loan.loanNumber, date: new Date(r.date).toLocaleDateString('en-GB'), amount: Number(r.amount || 0) });
+          }
+        });
+      });
+      wp.sort((a, b) => b.date.localeCompare(a.date));
+      setWeeklyPayments(wp.slice(0, 10));
     }).catch(() => {});
 
     // Overtime from attendance records
@@ -324,14 +345,24 @@ export default function EmployeeProfile() {
 
         {/* Loans + Weekly */}
         <div className="bg-white rounded-xl border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Loans & Weekly Payments</h2>
-          <div className="mb-3 text-sm">
-            <div className="flex justify-between"><span className="text-gray-600">সাপ্তাহিক মোট কিস্তি</span><span className="font-bold text-gray-900">{fmt(weeklyTotal)}</span></div>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-900">Loans & Weekly Payments</h2>
+            <Link to="/employee-loans" className="text-xs text-blue-600 hover:text-blue-800 font-medium">সব দেখুন →</Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 mb-4">
+            <div className="bg-amber-50 border border-amber-100 rounded-lg p-3">
+              <p className="text-xs text-gray-500">সাপ্তাহিক মোট কর্তন</p>
+              <p className="text-lg font-bold text-amber-700">{fmt(weeklyTotal)}</p>
+            </div>
+            <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
+              <p className="text-xs text-gray-500">মোট লোন সংখ্যা</p>
+              <p className="text-lg font-bold text-blue-700">{loans.length}</p>
+            </div>
           </div>
           {loans.length === 0 ? (
             <p className="text-sm text-gray-400">কোনো লোন নেই</p>
           ) : (
-            <div className="space-y-2 text-sm">
+            <div className="space-y-2 text-sm mb-4">
               {loans.map(l => (
                 <div key={l.id} className="border border-gray-100 rounded-lg p-3 bg-gray-50">
                   <div className="flex justify-between font-medium text-gray-900">
@@ -340,13 +371,32 @@ export default function EmployeeProfile() {
                   </div>
                   <div className="flex justify-between text-xs text-gray-500 mt-1">
                     <span>মূল: {fmt(l.principalAmount)}</span>
-                    <span>পরিশোধ: {fmt(l.totalRepaid)}</span>
                     <span>বাকি: {fmt(l.outstanding)}</span>
                   </div>
+                  {l.weeklyDeduction ? (
+                    <div className="flex justify-between text-xs text-gray-600 mt-1">
+                      <span>সাপ্তাহিক কর্তন</span>
+                      <span className="font-medium text-amber-700">{fmt(l.weeklyDeduction)}</span>
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
           )}
+          {weeklyPayments.length > 0 ? (
+            <div>
+              <p className="text-xs font-semibold text-gray-500 mb-2">সাম্প্রতিক সাপ্তাহিক পেমেন্ট</p>
+              <div className="space-y-1 text-xs">
+                {weeklyPayments.map((w) => (
+                  <div key={w.id} className="flex justify-between text-gray-700">
+                    <span>{w.date}</span>
+                    <span>{w.loanNumber}</span>
+                    <span className="font-medium text-green-700">{fmt(w.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
 

@@ -1207,6 +1207,14 @@ const DailyTransactions: React.FC = () => {
               {editItem.type === 'expense' && (
                 <>
                   <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">ব্যাংক / ক্যাশ অ্যাকাউন্ট *</label>
+                    <select value={editForm.bankAccountId} onChange={e => setEditForm({ ...editForm, bankAccountId: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none">
+                      <option value="">— অ্যাকাউন্ট বাছাই করুন —</option>
+                      {bankAccounts.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
                     <label className="block text-xs font-semibold text-gray-600 mb-1">খরচের খাত</label>
                     <select value={editForm.category} onChange={e => setEditForm({ ...editForm, category: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-red-500 outline-none">

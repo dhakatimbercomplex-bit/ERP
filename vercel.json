@@ -21,12 +21,7 @@
       "buildCommand": "npx prisma generate && npm run build"
     }
   },
-  "crons": [
-    {
-      "path": "/api/loans/process-weekly-deductions",
-      "schedule": "0 0 * * 0"
-    }
-  ],
+  "crons": [],
   "routes": [
     {
       "src": "/api/(.*)",
