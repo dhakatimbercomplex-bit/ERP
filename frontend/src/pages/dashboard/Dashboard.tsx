@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 
@@ -42,6 +42,24 @@ const Dashboard: React.FC = () => {
 
   useEffect(() => { load(); }, []);
 
+  const netWorth = useMemo(() => {
+    if (!summary) return { totalAssets: 0, totalLiabilities: 0, netWorth: 0 };
+    const totalAssets = summary.totalCash + summary.totalReceivable + summary.loanGivenOutstanding;
+    const totalLiabilities = summary.totalPayable + summary.loanReceivedOutstanding + summary.totalDueSalary;
+    return { totalAssets, totalLiabilities, netWorth: totalAssets - totalLiabilities };
+  }, [summary]);
+  const netWorthValue = netWorth.netWorth;
+
+  const grossProfit = useMemo(
+    () => summary ? summary.totalSales - summary.totalPurchases : 0,
+    [summary?.totalSales, summary?.totalPurchases]
+  );
+  const netProfit = useMemo(
+    () => grossProfit - ((summary?.totalPaidSalary ?? 0) + (summary?.totalExpenseAmount ?? 0)),
+    [grossProfit, summary?.totalPaidSalary, summary?.totalExpenseAmount]
+  );
+  const { totalAssets, totalLiabilities } = netWorth;
+
   if (loading) return (
     <div className="flex items-center justify-center h-64">
       <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-red-600" />
@@ -54,13 +72,6 @@ const Dashboard: React.FC = () => {
       <button onClick={load} className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm">আবার চেষ্টা করুন</button>
     </div>
   );
-
-  const totalAssets      = summary.totalCash + summary.totalReceivable + summary.loanGivenOutstanding;
-  const totalLiabilities = summary.totalPayable + summary.loanReceivedOutstanding + summary.totalDueSalary;
-  const netWorth         = totalAssets - totalLiabilities;
-  const grossProfit      = summary.totalSales - summary.totalPurchases;
-  const totalOperatingExp = (summary.totalPaidSalary ?? 0) + (summary.totalExpenseAmount ?? 0);
-  const netProfit        = grossProfit - totalOperatingExp;
 
   return (
     <div className="space-y-5">
@@ -78,10 +89,10 @@ const Dashboard: React.FC = () => {
       </div>
 
       {/* ── Net Worth Banner ─────────────────────────────────── */}
-      <div className={`rounded-2xl p-5 flex items-center justify-between ${netWorth >= 0 ? 'bg-gradient-to-r from-red-600 to-red-700' : 'bg-gradient-to-r from-red-600 to-red-700'}`}>
+      <div className={`rounded-2xl p-5 flex items-center justify-between ${netWorthValue >= 0 ? 'bg-gradient-to-r from-red-600 to-red-700' : 'bg-gradient-to-r from-red-600 to-red-700'}`}>
         <div>
           <p className="text-red-100 text-sm font-medium">নিট সম্পদ (Net Worth)</p>
-          <p className="text-white text-3xl font-bold mt-1">{fmt(netWorth)}</p>
+          <p className="text-white text-3xl font-bold mt-1">{fmt(netWorthValue)}</p>
           <p className="text-red-200 text-xs mt-1">মোট সম্পদ − মোট দায় = {fmt(totalAssets)} − {fmt(totalLiabilities)}</p>
         </div>
         <div className="text-right hidden sm:block">
@@ -244,12 +255,12 @@ const Dashboard: React.FC = () => {
           </div>
 
           {/* Net Worth */}
-          <div className={`px-5 py-3 flex justify-between items-center border-t-2 ${netWorth >= 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+          <div className={`px-5 py-3 flex justify-between items-center border-t-2 ${netWorthValue >= 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
             <div>
-              <span className={`text-sm font-bold ${netWorth >= 0 ? 'text-green-700' : 'text-red-700'}`}>নিট সম্পদ (Net Worth)</span>
+              <span className={`text-sm font-bold ${netWorthValue >= 0 ? 'text-green-700' : 'text-red-700'}`}>নিট সম্পদ (Net Worth)</span>
               <p className="text-xs text-gray-400">সম্পদ − দায়</p>
             </div>
-            <span className={`text-base font-bold ${netWorth >= 0 ? 'text-green-700' : 'text-red-700'}`}>{fmt(netWorth)}</span>
+            <span className={`text-base font-bold ${netWorthValue >= 0 ? 'text-green-700' : 'text-red-700'}`}>{fmt(netWorthValue)}</span>
           </div>
         </div>
       </div>

@@ -39,6 +39,7 @@ const menuGroups: MenuGroup[] = [
     group: 'Payroll',
     items: [
       { label: 'Employees', path: '/employees', icon: <EmployeeIcon /> },
+      { label: 'Attendance', path: '/attendance', icon: <AttendanceIcon /> },
     ],
   },
   {
