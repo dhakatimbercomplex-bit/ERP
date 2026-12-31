@@ -440,7 +440,7 @@ const Employees: React.FC = () => {
                 </td>
                 {/* Phone */}
                 <td className="px-4 py-3 text-gray-600">
-                  {inlineCell?.empId === emp.id && inlineCell.field === 'phone' ? (
+                  {isEdit('phone') ? (
                     <input autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
                       onBlur={() => saveInline(emp, 'phone', inlineValue)}
                       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') cancelInline(); }}
@@ -451,7 +451,7 @@ const Employees: React.FC = () => {
                 </td>
                 {/* Joining Date */}
                 <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
-                  {inlineCell?.empId === emp.id && inlineCell.field === 'joiningDate' ? (
+                  {isEdit('joiningDate') ? (
                     <input type="date" autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
                       onBlur={() => saveInline(emp, 'joiningDate', inlineValue)}
                       onKeyDown={e => { if (e.key === 'Escape') cancelInline(); }}
@@ -462,7 +462,7 @@ const Employees: React.FC = () => {
                 </td>
                 {/* Basic Salary */}
                 <td className="px-4 py-3 font-semibold text-gray-800">
-                  {inlineCell?.empId === emp.id && inlineCell.field === 'basicSalary' ? (
+                  {isEdit('basicSalary') ? (
                     <input type="number" autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
                       onBlur={() => saveInline(emp, 'basicSalary', inlineValue)}
                       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') cancelInline(); }}
@@ -473,7 +473,7 @@ const Employees: React.FC = () => {
                 </td>
                 {/* Status toggle */}
                 <td className="px-4 py-3">
-                  {inlineCell?.empId === emp.id && inlineCell.field === 'isActive' ? (
+                  {isEdit('isActive') ? (
                     <select autoFocus value={inlineValue} onChange={e => setInlineValue(e.target.value)}
                       onBlur={() => saveInline(emp, 'isActive', inlineValue)}
                       onKeyDown={e => { if (e.key === 'Escape') cancelInline(); }}
@@ -553,7 +553,8 @@ const Employees: React.FC = () => {
                   );
                 })()}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
           {filtered.length > 0 && (
             <tfoot className="bg-red-50 border-t-2 border-red-200">
