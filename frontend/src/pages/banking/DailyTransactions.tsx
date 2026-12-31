@@ -163,60 +163,6 @@ const DailyTransactions: React.FC = () => {
     paidByCheque: false, chequeBank: '', chequeDate: '',
   });
 
-  // Editing an existing entry (id + which list it belongs to)
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editingKind, setEditingKind] = useState<TabKey | null>(null);
-
-  const openEdit = (kind: TabKey, r: any) => {
-    setActiveTab(kind);
-    setView('entry');
-    setEditingId(r.id);
-    setEditingKind(kind);
-    const base = {
-      bankAccountId: r.bankAccountId || '',
-      amount: String(r.amount ?? ''),
-      description: r.description || '',
-      reference: r.reference || '',
-      paidByCheque: Boolean(r.paidByCheque),
-      chequeBank: r.chequeBank || '',
-      chequeDate: r.chequeDate ? new Date(r.chequeDate).toISOString().split('T')[0] : '',
-      customerName: '', supplierName: '',
-    };
-    if (kind === 'income') {
-      setForm({
-        ...base, date: r.date?.split('T')[0] || date,
-        customerId: r.customer?.id ? String(r.customer.id) : '',
-        salesInvoiceId: r.salesInvoiceId ? String(r.salesInvoiceId) : '',
-        category: '', supplierId: '', purchaseInvoiceId: '', paidTo: '',
-      });
-    } else if (kind === 'payment') {
-      setForm({
-        ...base, date: r.date?.split('T')[0] || date,
-        supplierId: r.supplier?.id ? String(r.supplier.id) : '',
-        purchaseInvoiceId: r.purchaseInvoiceId ? String(r.purchaseInvoiceId) : '',
-        customerId: '', salesInvoiceId: '', category: '', paidTo: '',
-      });
-    } else {
-      setForm({
-        ...base, date: r.date?.split('T')[0] || date,
-        category: r.category || '', paidTo: r.paidTo || '',
-        customerId: '', salesInvoiceId: '', supplierId: '', purchaseInvoiceId: '',
-      });
-    }
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
-    setEditingKind(null);
-    setForm((f: any) => ({
-      ...f, amount: '', description: '', reference: '',
-      customerId: '', salesInvoiceId: '', supplierId: '',
-      purchaseInvoiceId: '', category: '', paidTo: '',
-      customerName: '', supplierName: '',
-      paidByCheque: false, chequeBank: '', chequeDate: ''
-    }));
-  };
-
   // Load reference data
   useEffect(() => {
     Promise.all([
@@ -356,37 +302,36 @@ const DailyTransactions: React.FC = () => {
         chequeDate:   form.paidByCheque ? form.chequeDate : undefined,
       };
 
-      const endpoint = activeTab === 'income' ? '/receipts' : activeTab === 'payment' ? '/payments' : '/expenses';
-
-      const payload =
-        activeTab === 'income'
-          ? { date: form.date, bankAccountId: form.bankAccountId,
-              customerId, salesInvoiceId: form.salesInvoiceId || undefined,
-              amount: Number(form.amount), description: form.description, reference: form.reference,
-              ...chequePayload }
-          : activeTab === 'payment'
-          ? { date: form.date, bankAccountId: form.bankAccountId,
-              supplierId, purchaseInvoiceId: form.purchaseInvoiceId || undefined,
-              amount: Number(form.amount), description: form.description, reference: form.reference,
-              ...chequePayload }
-          : { date: form.date, bankAccountId: form.bankAccountId,
-              category: (form.category?.trim() || 'অন্যান্য'), paidTo: form.paidTo,
-              amount: Number(form.amount), description: form.description, reference: form.reference };
-
-      if (activeTab === 'expense') {
-        const catName = form.category?.trim() || 'অন্যান্য';
-        if (!categories.includes(catName)) persistCategories([...categories, catName]);
-      }
-
-      if (editingId) {
-        await api.put(`${endpoint}/${editingId}`, payload);
+      if (activeTab === 'income') {
+        await api.post('/receipts', {
+          date: form.date, bankAccountId: form.bankAccountId,
+          customerId,
+          salesInvoiceId: form.salesInvoiceId || undefined,
+          amount: Number(form.amount),
+          description: form.description, reference: form.reference,
+          ...chequePayload,
+        });
+      } else if (activeTab === 'payment') {
+        await api.post('/payments', {
+          date: form.date, bankAccountId: form.bankAccountId,
+          supplierId,
+          purchaseInvoiceId: form.purchaseInvoiceId || undefined,
+          amount: Number(form.amount),
+          description: form.description, reference: form.reference,
+          ...chequePayload,
+        });
       } else {
-        await api.post(endpoint, payload);
+        const catName = form.category?.trim() || 'অন্যান্য';
+        if (!categories.includes(catName)) {
+          persistCategories([...categories, catName]);
+        }
+        await api.post('/expenses', {
+          date: form.date, bankAccountId: form.bankAccountId,
+          category: catName, paidTo: form.paidTo,
+          amount: Number(form.amount),
+          description: form.description, reference: form.reference,
+        });
       }
-
-      // Reset editing state
-      setEditingId(null);
-      setEditingKind(null);
 
       // Reset form fields except date & bank account
       setForm((f: any) => ({
