@@ -149,6 +149,7 @@ const TABS = [
   { key: 'receipts', label: 'Total Received',       icon: Wallet          },
   { key: 'payroll',  label: 'Payroll Summary',      icon: FileText        },
   { key: 'wood',     label: 'Wood Usage',           icon: TreePine        },
+  { key: 'itemSales', label: 'Item Sales Report',    icon: ShoppingBag     },
   { key: 'delivery',     label: 'Delivery Notes',   icon: Truck           },
   { key: 'fixedAssets',  label: 'Fixed Assets',     icon: Wrench          },
 ] as const;
@@ -188,6 +189,8 @@ export default function Reports() {
   const [loanRpt,   setLoanRpt]   = useState<LoanReportData | null>(null);
   const [woodRpt,        setWoodRpt]        = useState<any | null>(null);
   const [selectedWood,   setSelectedWood]   = useState('');
+  const [itemSalesRpt,   setItemSalesRpt]   = useState<any[] | null>(null);
+  const [selectedItem,   setSelectedItem]   = useState('');
   const [deliveryRpt,    setDeliveryRpt]    = useState<any | null>(null);
   const [deliveryFilter, setDeliveryFilter] = useState('');
   const [fixedAssetsRpt, setFixedAssetsRpt] = useState<any | null>(null);
@@ -209,6 +212,7 @@ export default function Reports() {
       else if (tab === 'expense')   { const r = await api.get(`/reports/expense-report?${q}`);    setExpense(r.data); }
       else if (tab === 'loan')      { const r = await api.get(`/reports/loan-report`);             setLoanRpt(r.data); }
       else if (tab === 'wood')      { const r = await api.get(`/reports/wood-usage?from=${startDate}&to=${endDate}`); setWoodRpt(r.data); }
+      else if (tab === 'itemSales') { const r = await api.get(`/reports/item-sales?from=${startDate}&to=${endDate}`); setItemSalesRpt(r.data); }
       else if (tab === 'delivery')    { const r = await api.get(`/reports/delivery?from=${startDate}&to=${endDate}`);    setDeliveryRpt(r.data); }
       else if (tab === 'fixedAssets') { const r = await api.get('/reports/fixed-assets'); setFixedAssetsRpt(r.data); }
       else if (tab === 'cashflow')  { const r = await api.get(`/reports/cash-flow?${q}`);          setCashflow(r.data); }
@@ -1553,6 +1557,147 @@ export default function Reports() {
                           </tr>
                         </tfoot>
                       </table>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+            );
+          })()}
+
+          {/* ── Wood / Item Sales Report ───────────────────────────── */}
+          {activeTab === 'itemSales' && (() => {
+            const visibleItems = itemSalesRpt
+              ? (selectedItem ? itemSalesRpt.filter((i: any) => String(i.itemId) === selectedItem) : itemSalesRpt)
+              : [];
+
+            const printItemSales = () => {
+              const itemObj = itemSalesRpt?.find((i: any) => String(i.itemId) === selectedItem);
+              const title = itemObj ? `Sales Report — ${itemObj.itemName}` : 'Item / Wood Sales Report';
+              const dateRange = `${startDate} to ${endDate}`;
+              const rows = visibleItems.map((item: any) => `
+                <h2 style="margin-top:16px">${item.itemName} (${item.unit})</h2>
+                <table>
+                  <thead><tr><th>তারিখ</th><th>Invoice #</th><th>Customer</th><th class="right">পরিমাণ</th><th class="right">বিক্রয়মূল্য (৳)</th></tr></thead>
+                  <tbody>${item.customers.map((c: any) => `
+                    <tr>
+                      <td>${c.date}</td><td>${c.invoiceNumber}</td><td>${c.customerName}</td>
+                      <td class="right">${c.qty} ${item.unit}</td>
+                      <td class="right">৳ ${c.sales.toLocaleString('en-BD', {minimumFractionDigits:2})}</td>
+                    </tr>`).join('')}</tbody>
+                  <tfoot><tr><td colspan="3"><b>মোট — ${item.itemName}</b></td><td class="right"><b>${item.totalQty} ${item.unit}</b></td><td class="right"><b>৳ ${item.totalSales.toLocaleString('en-BD', {minimumFractionDigits:2})}</b></td></tr></tfoot>
+                </table>`).join('');
+              openPrint(title, rows, dateRange);
+            };
+
+            const totalRevenue = visibleItems.reduce((s, i) => s + i.totalSales, 0);
+            const totalQty = visibleItems.reduce((s, i) => s + i.totalQty, 0);
+
+            return (
+            <div className="space-y-5">
+              {!itemSalesRpt ? (
+                <div className="flex justify-center py-16 text-gray-400">Loading...</div>
+              ) : itemSalesRpt.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+                  <ShoppingBag size={40} className="mb-2 opacity-30" />
+                  <p className="text-sm">এই সময়কালে কোনো Sales Invoice নেই।</p>
+                </div>
+              ) : (
+                <>
+                  {/* Filter + Print bar */}
+                  <div className="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap items-center gap-3">
+                    <ShoppingBag size={16} className="text-emerald-600" />
+                    <span className="text-sm font-medium text-gray-600">Wood / Item select:</span>
+                    <select value={selectedItem} onChange={e => setSelectedItem(e.target.value)}
+                      className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                      <option value="">— সব Wood / Item —</option>
+                      {itemSalesRpt.map((i: any) => (
+                        <option key={i.itemId} value={i.itemId}>{i.itemName}</option>
+                      ))}
+                    </select>
+                    {selectedItem && (
+                      <button onClick={() => setSelectedItem('')}
+                        className="text-xs text-red-500 border border-red-200 px-2 py-1 rounded hover:bg-red-50">
+                        ✕ Clear
+                      </button>
+                    )}
+                    <div className="ml-auto">
+                      <button onClick={printItemSales}
+                        className="flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 text-white text-sm rounded-lg hover:bg-emerald-700">
+                        <Printer size={14} /> Print / PDF
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Summary */}
+                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="bg-white border border-gray-200 rounded-xl p-4">
+                      <p className="text-xs text-gray-400">মোট বিক্রয় (Total Revenue)</p>
+                      <p className="text-2xl font-bold text-emerald-600 mt-1">৳ {fmt(totalRevenue)}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{selectedItem ? 'Selected Item' : 'All Items'}</p>
+                    </div>
+                    <div className="bg-white border border-gray-200 rounded-xl p-4">
+                      <p className="text-xs text-gray-400">মোট পরিমাণ (Total Quantity)</p>
+                      <p className="text-2xl font-bold text-blue-600 mt-1">{totalQty.toLocaleString()}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">Units sold</p>
+                    </div>
+                    <div className="bg-white border border-gray-200 rounded-xl p-4">
+                      <p className="text-xs text-gray-400">আইটেম সংখ্যা</p>
+                      <p className="text-2xl font-bold text-purple-600 mt-1">{visibleItems.length}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">items</p>
+                    </div>
+                  </div>
+
+                  {/* Per-item breakdown */}
+                  {visibleItems.map((item: any) => (
+                    <div key={item.itemId} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                      <div className="bg-emerald-50 border-b border-emerald-100 px-5 py-3 flex items-center justify-between cursor-pointer"
+                           onClick={() => setSelectedItem(selectedItem === String(item.itemId) ? '' : String(item.itemId))}>
+                        <div className="flex items-center gap-2">
+                          <TreePine size={16} className="text-emerald-600" />
+                          <h3 className="font-bold text-emerald-900">{item.itemName}</h3>
+                          <span className="text-xs text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded-full">{item.unit}</span>
+                        </div>
+                        <div className="flex items-center gap-6 text-sm">
+                          <div className="text-right">
+                            <p className="text-xs text-gray-400">বিক্রয় পরিমাণ</p>
+                            <p className="font-bold text-emerald-700">{item.totalQty.toLocaleString()} {item.unit}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-gray-400">মোট মূল্য</p>
+                            <p className="font-bold text-emerald-700">৳ {fmt(item.totalSales)}</p>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead className="bg-gray-50 border-b border-gray-100">
+                            <tr>
+                              {['তারিখ', 'Invoice #', 'Customer Name', 'পরিমাণ', 'বিক্রয়মূল্য (৳)'].map(h => (
+                                <th key={h} className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500 whitespace-nowrap">{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-50">
+                            {item.customers.map((c: any, idx: number) => (
+                              <tr key={idx} className="hover:bg-gray-50">
+                                <td className="px-4 py-2.5 text-gray-500 text-xs whitespace-nowrap">{c.date}</td>
+                                <td className="px-4 py-2.5 font-mono text-xs text-emerald-600 font-semibold">{c.invoiceNumber}</td>
+                                <td className="px-4 py-2.5 font-medium text-gray-800">{c.customerName}</td>
+                                <td className="px-4 py-2.5 font-semibold text-gray-700">{c.qty.toLocaleString()} {item.unit}</td>
+                                <td className="px-4 py-2.5 font-bold text-emerald-700">৳ {fmt(c.sales)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot className="bg-emerald-50 border-t-2 border-emerald-200">
+                            <tr>
+                              <td colSpan={3} className="px-4 py-2.5 text-xs font-bold text-emerald-800">মোট — {item.itemName}</td>
+                              <td className="px-4 py-2.5 font-bold text-emerald-800">{item.totalQty.toLocaleString()} {item.unit}</td>
+                              <td className="px-4 py-2.5 font-bold text-emerald-800">৳ {fmt(item.totalSales)}</td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
                     </div>
                   ))}
                 </>

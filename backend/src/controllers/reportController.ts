@@ -946,7 +946,61 @@ export const deliveryReport = async (req: Request, res: Response): Promise<void>
 };
 
 // ─── Fixed Assets Report ────────────────────────────────────────────────────
-export const fixedAssetReport = async (_req: Request, res: Response): Promise<void> => {
+export const itemSalesReport = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { from, to } = req.query as { from?: string; to?: string };
+    const where: any = {};
+    if (from || to) {
+      where.invoice = { date: {} };
+      if (from) where.invoice.date.gte = new Date(from);
+      if (to)   where.invoice.date.lte = new Date(to + 'T23:59:59');
+    }
+
+    const items = await prisma.salesInvoiceItem.findMany({
+      where: {
+        AND: [
+            { invoice: where.invoice },
+            { itemId: { not: null } }
+        ]
+      },
+      include: {
+        item: { select: { id: true, name: true, unit: true } },
+        invoice: { select: { invoiceNumber: true, date: true, customer: { select: { name: true } } } }
+      },
+      orderBy: { invoice: { date: 'desc' } }
+    });
+
+    const itemMap: Record<number, {
+      itemName: string; unit: string; totalQty: number; totalSales: number;
+      customers: { customerName: string; qty: number; sales: number; date: string; invoiceNumber: string }[]
+    }> = {};
+
+    for (const i of items) {
+      const itemId = i.itemId!;
+      if (!itemMap[itemId]) {
+        itemMap[itemId] = { itemName: i.item!.name, unit: i.item!.unit, totalQty: 0, totalSales: 0, customers: [] };
+      }
+      itemMap[itemId].totalQty += i.quantity;
+      itemMap[itemId].totalSales += i.total;
+      itemMap[itemId].customers.push({
+        customerName: i.invoice.customer.name,
+        qty: i.quantity,
+        sales: i.total,
+        date: i.invoice.date.toISOString().split('T')[0],
+        invoiceNumber: i.invoice.invoiceNumber
+      });
+    }
+
+    const result = Object.entries(itemMap).map(([id, data]) => ({
+      itemId: Number(id),
+      ...data
+    })).sort((a, b) => b.totalSales - a.totalSales);
+
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: String(error) });
+  }
+};
   try {
     const assets = await prisma.fixedAsset.findMany({
       include: { depreciationEntries: { orderBy: { date: 'asc' } } },

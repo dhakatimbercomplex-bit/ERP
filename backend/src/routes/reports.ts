@@ -3,7 +3,7 @@ import {
   profitLoss, balanceSheet, customerSummary,
   supplierSummary, receiptsSummary, payrollSummary,
   expenseReport, loanReport, cashFlow, trialBalance, bankStatement,
-  woodUsageReport, deliveryReport, fixedAssetReport,
+  woodUsageReport, deliveryReport, fixedAssetReport, itemSalesReport
 } from '../controllers/reportController';
 import { authenticate } from '../middleware/auth';
 
@@ -20,6 +20,7 @@ router.get('/cash-flow',         authenticate, cashFlow);
 router.get('/trial-balance',     authenticate, trialBalance);
 router.get('/bank-statement',    authenticate, bankStatement);
 router.get('/wood-usage',        authenticate, woodUsageReport);
+router.get('/item-sales',        authenticate, itemSalesReport);
 router.get('/delivery',          authenticate, deliveryReport);
 router.get('/fixed-assets',      authenticate, fixedAssetReport);
 export default router;
