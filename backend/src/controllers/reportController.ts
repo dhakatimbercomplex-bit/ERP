@@ -945,7 +945,7 @@ export const deliveryReport = async (req: Request, res: Response): Promise<void>
   }
 };
 
-// ─── Fixed Assets Report ────────────────────────────────────────────────────
+// ─── Item Sales Report ──────────────────────────────────────────────────────
 export const itemSalesReport = async (req: Request, res: Response): Promise<void> => {
   try {
     const { from, to } = req.query as { from?: string; to?: string };
@@ -1001,6 +1001,9 @@ export const itemSalesReport = async (req: Request, res: Response): Promise<void
     res.status(500).json({ message: 'Server error', error: String(error) });
   }
 };
+
+// ─── Fixed Assets Report ────────────────────────────────────────────────────
+export const fixedAssetReport = async (_req: Request, res: Response): Promise<void> => {
   try {
     const assets = await prisma.fixedAsset.findMany({
       include: { depreciationEntries: { orderBy: { date: 'asc' } } },
