@@ -29,7 +29,7 @@ const emptyForm = () => ({
   eidBonus: '0', allowances: '0',
   // deductions
   dailyMealCost: '',
-  deductions: '0', loanDeduction: '0', weeklyLoanDeduction: '0', loanId: '',
+  deductions: '0', loanDeduction: '0', weeklyLoanDeduction: '0', advanceDeduction: '0', loanId: '',
   // meta
   status: 'Draft', paidDate: '', notes: '',
 });
@@ -54,10 +54,11 @@ function calcSalary(f: ReturnType<typeof emptyForm>, daysInMonth: number) {
   const deduct    = parseFloat(f.deductions)           || 0;
   const loanDed   = parseFloat(f.loanDeduction)        || 0;
   const wLoanDed  = parseFloat(f.weeklyLoanDeduction)  || 0;
+  const advDed    = parseFloat(f.advanceDeduction)     || 0;
 
-  // OT formula: মূল বেতন ÷ মাসের দিন ÷ ৮ × OT ঘণ্টা × ২ (পূর্ণ সংখ্যা)
+  // OT formula: মূল বেতন ÷ মাসের দিন ÷ ৮ × OT ঘণ্টা
   const overtimeRate   = daysInMonth > 0 ? basic / daysInMonth / 8 : 0;
-  const otAmount       = Math.round(overtimeRate * otHours * 2);
+  const otAmount       = Math.round(overtimeRate * otHours);
 
   const totalMonthly  = basic + hRent + medical + transport;
   const perDay        = daysInMonth > 0 ? totalMonthly / daysInMonth : 0;
@@ -65,7 +66,7 @@ function calcSalary(f: ReturnType<typeof emptyForm>, daysInMonth: number) {
   const absentDed     = perDay * aDays; // তথ্যের জন্য, কর্তনে যোগ হবে না
   const mealDed       = mealCost; // মোট খাবার খরচ, প্রতিদিন নয়
   const grossSalary   = earnedSalary + otAmount + eid + allow;
-  const totalDed      = mealDed + deduct + loanDed + wLoanDed;
+  const totalDed      = mealDed + deduct + loanDed + wLoanDed + advDed;
   const netSalary     = Math.max(0, grossSalary - totalDed);
 
   const r = (v: number) => Math.round(v * 100) / 100;
@@ -192,6 +193,7 @@ export default function Payslips() {
     <div class="sec-title">কর্তন</div>
     ${p.mealDeduction  ? row('খাবার খরচ', p.mealDeduction, '#dc2626') : ''}
     ${p.loanDeduction  ? row('Loan কিস্তি', p.loanDeduction, '#dc2626') : ''}
+    ${p.advanceDeduction ? row('Advance কর্তন', p.advanceDeduction, '#dc2626') : ''}
     ${p.deductions     ? row('অন্যান্য কর্তন', p.deductions, '#dc2626') : ''}
     <div class="total-row" style="background:#fff5f5;color:#dc2626"><span>মোট কর্তন</span><span>-${fmtN(p.totalDeductions)}</span></div>
   </div>` : ''}
@@ -285,6 +287,7 @@ export default function Payslips() {
       dailyMealCost:      p.presentDays > 0 && p.mealDeduction > 0 ? (p.mealDeduction / p.presentDays).toFixed(2) : '',
       deductions:         p.deductions,
       loanDeduction:      p.loanDeduction || '0',
+      advanceDeduction:    p.advanceDeduction || '0',
       weeklyLoanDeduction: p.weeklyLoanDeduction || '0',
       loanId:             p.loanId || '',
       status:             p.status,
@@ -576,7 +579,7 @@ export default function Payslips() {
             </div>
             {computed.overtimeAmount > 0 && (
               <div className="mt-2 bg-purple-200 rounded-lg px-3 py-2 text-xs text-purple-800 font-semibold">
-                OT মজুরি = {fmt(computed.overtimeRate)} × {form.overtimeHours} ঘণ্টা × ২ = <span className="text-purple-900 text-sm">{fmt(computed.overtimeAmount)}</span>
+                OT মজুরি = {fmt(computed.overtimeRate)} × {form.overtimeHours} ঘণ্টা = <span className="text-purple-900 text-sm">{fmt(computed.overtimeAmount)}</span>
               </div>
             )}
           </div>
@@ -635,6 +638,13 @@ export default function Payslips() {
                     placeholder="৳"
                     className="w-20 px-2 py-1.5 border border-red-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-400" />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-red-700 mb-1">Advance কর্তন (৳)</label>
+                <input type="number" min="0" step="0.01" value={form.advanceDeduction} onChange={f('advanceDeduction')}
+                  placeholder="৳"
+                  className="w-full px-2 py-1.5 border border-red-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-400" />
+                <p className="text-xs text-red-400 mt-0.5">সালারি থেকে এডভান্সের টাকা কাটা হবে</p>
               </div>
             </div>
 
@@ -739,6 +749,12 @@ export default function Payslips() {
                   <p className="font-bold text-orange-200 text-sm">-{fmt(parseFloat(form.loanDeduction))}</p>
                 </div>
               )}
+              {parseFloat(form.advanceDeduction) > 0 && (
+                <div className="bg-pink-900 rounded-lg p-2">
+                  <p className="text-xs text-pink-300">Advance কর্তন</p>
+                  <p className="font-bold text-pink-200 text-sm">-{fmt(parseFloat(form.advanceDeduction))}</p>
+                </div>
+              )}
               {parseFloat(form.weeklyLoanDeduction) > 0 && (
                 <div className="bg-amber-900 rounded-lg p-2">
                   <p className="text-xs text-amber-300">Weekly Payment</p>
@@ -829,7 +845,7 @@ export default function Payslips() {
                 { label: 'বাড়ি ভাড়া ভাতা', value: viewing.houseRent, skip: !viewing.houseRent },
                 { label: 'চিকিৎসা ভাতা', value: viewing.medicalAllowance, skip: !viewing.medicalAllowance },
                 { label: 'যাতায়াত ভাতা', value: viewing.transportAllowance, skip: !viewing.transportAllowance },
-                { label: `ওভারটাইম (${viewing.overtimeHours}ঘণ্টা × ${fmt(viewing.overtimeRate)}/ঘণ্টা × ২)`, value: viewing.overtimeAmount, skip: !viewing.overtimeAmount },
+                { label: `ওভারটাইম (${viewing.overtimeHours}ঘণ্টা × ${fmt(viewing.overtimeRate)}/ঘণ্টা)`, value: viewing.overtimeAmount, skip: !viewing.overtimeAmount },
                 { label: 'ঈদ বোনাস', value: viewing.eidBonus, skip: !viewing.eidBonus },
                 { label: 'অন্যান্য ভাতা', value: viewing.allowances, skip: !viewing.allowances },
               ].filter((r: any) => !r.skip).map(r => (
@@ -850,6 +866,7 @@ export default function Payslips() {
               {[
                 { label: 'খাবার খরচ', value: viewing.mealDeduction, skip: !viewing.mealDeduction },
                 { label: 'Loan কিস্তি', value: viewing.loanDeduction, skip: !viewing.loanDeduction },
+                { label: 'Advance কর্তন', value: viewing.advanceDeduction, skip: !viewing.advanceDeduction },
                 { label: 'অন্যান্য কর্তন', value: viewing.deductions, skip: !viewing.deductions },
               ].filter((r: any) => !r.skip).map(r => (
                 <div key={r.label} className="flex justify-between py-1.5 border-b border-gray-50">

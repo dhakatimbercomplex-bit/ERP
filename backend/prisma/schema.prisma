@@ -630,6 +630,7 @@ model Payslip {
   absentDeduction    Float    @default(0)
   deductions         Float    @default(0)   // other misc deductions
   loanDeduction      Float    @default(0)
+  advanceDeduction   Float    @default(0)   // advance deduction from salary
   loanId             Int?
   loan               Loan?    @relation(fields: [loanId], references: [id])
   // Totals

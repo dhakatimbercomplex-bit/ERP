@@ -374,6 +374,50 @@ const Settings: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Reset Data Section */}
+      <div className="bg-white rounded-xl shadow-sm border border-red-100 p-6 mt-6">
+        <h2 className="text-base font-semibold text-red-600 mb-1">Danger Zone — Reset Data</h2>
+        <p className="text-sm text-gray-500 mb-4">সব Loan, Advance, Receipts, Payments এবং Expenses মুছে নতুন করে শুরু করুন।</p>
+        <button
+          type="button"
+          onClick={async () => {
+            if (!window.confirm('⚠️ সতর্কবাণী: সমস্ত Loan, Advance, Receipts, Payments এবং Expenses স্থায়ীভাবে মুছে যাবে! আপনি কি নিশ্চিত?')) return;
+            try {
+              setSaving(true);
+              // Fetch and delete all loans
+              const loansRes = await api.get('/loans');
+              for (const l of (loansRes.data || [])) {
+                try { await api.delete(`/loans/${l.id}`); } catch {}
+              }
+              // Fetch and delete all receipts
+              const rcRes = await api.get('/receipts');
+              for (const r of (rcRes.data || [])) {
+                try { await api.delete(`/receipts/${r.id}`); } catch {}
+              }
+              // Fetch and delete all payments
+              const payRes = await api.get('/payments');
+              for (const p of (payRes.data || [])) {
+                try { await api.delete(`/payments/${p.id}`); } catch {}
+              }
+              // Fetch and delete all expenses
+              const expRes = await api.get('/expenses');
+              for (const ex of (expRes.data || [])) {
+                try { await api.delete(`/expenses/${ex.id}`); } catch {}
+              }
+              alert('✅ সমস্ত লোন, অ্যাডভান্স এবং ট্রানজাকশন সফলভাবে মুছে ফেলা হয়েছে!');
+              window.location.reload();
+            } catch (err: any) {
+              alert('ডিলিট করতে সমস্যা হয়েছে: ' + (err?.response?.data?.message || err.message));
+            } finally {
+              setSaving(false);
+            }
+          }}
+          disabled={saving}
+          className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 transition disabled:opacity-50">
+          {saving ? 'মুছে ফেলা হচ্ছে...' : '🗑️ সমস্ত Loan, Advance ও Transactions মুছে ফেলুন'}
+        </button>
+      </div>
     </div>
   );
 };

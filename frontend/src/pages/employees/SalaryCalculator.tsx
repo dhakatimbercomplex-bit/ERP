@@ -142,7 +142,7 @@ const SalaryCalculator: React.FC = () => {
     const earnedSalary = perDayRate * summary.presentDays;
 
     const otRate = selectedEmployee.basicSalary / daysInMonth / 8;
-    const overtimeAmount = Math.round(otRate * summary.totalOvertimeHours * 2 * 100) / 100;
+    const overtimeAmount = Math.round(otRate * summary.totalOvertimeHours * 100) / 100;
 
     const mealDeduction = (summary.presentDays + summary.halfDays) * selectedEmployee.dailyMealCost;
 
@@ -338,9 +338,9 @@ const SalaryCalculator: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-100">
-                    <p className="text-xs text-indigo-600 uppercase tracking-wider mb-1 font-semibold">ওভারটাইম পেমেন্ট (২ গুণ হারে)</p>
+                    <p className="text-xs text-indigo-600 uppercase tracking-wider mb-1 font-semibold">ওভারটাইম পেমেন্ট</p>
                     <p className="text-xl font-bold text-indigo-700">{fmtN(salaryData.overtimeAmount)}</p>
-                    <p className="text-[10px] text-indigo-500 mt-1">({fmtN(salaryData.otRate)} × {summary.totalOvertimeHours} ঘণ্টা × ২)</p>
+                    <p className="text-[10px] text-indigo-500 mt-1">({fmtN(salaryData.otRate)} × {summary.totalOvertimeHours} ঘণ্টা)</p>
                   </div>
                   <div className="p-4 rounded-xl bg-red-50 border border-red-100">
                     <p className="text-xs text-red-600 uppercase tracking-wider mb-1 font-semibold">মিল কর্তন (খাবার খরচ)</p>

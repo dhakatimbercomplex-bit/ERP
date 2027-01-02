@@ -37,9 +37,8 @@ const DailyTransactions = lazy(() => import('./pages/banking/DailyTransactions')
 const DailySummary = lazy(() => import('./pages/banking/DailySummary'));
 const ChequeManagement = lazy(() => import('./pages/banking/ChequeManagement'));
 const Payslips = lazy(() => import('./pages/employees/Payslips'));
-const Salary = lazy(() => import('./pages/employees/Salary'));
+const Salary = lazy(() => import('./pages/salary/Salary'));
 const Attendance = lazy(() => import('./pages/employees/Attendance'));
-const AdvancePayments = lazy(() => import('./pages/employees/AdvancePayments'));
 const LeaveReport = lazy(() => import('./pages/employees/LeaveReport'));
 const Employees = lazy(() => import('./pages/employees/Employees'));
 const EmployeeProfile = lazy(() => import('./pages/employees/EmployeeProfile'));
@@ -100,7 +99,6 @@ function AppRoutes() {
         <Route path="inventory-transfers" element={<InventoryTransfers />} />
         <Route path="production-orders" element={<ProductionOrders />} />
         <Route path="employees" element={<Employees />} />
-        <Route path="advance-payments" element={<AdvancePayments />} />
         <Route path="employee-loans" element={<EmployeeLoans />} />
         <Route path="weekly-payments" element={<WeeklyPayments />} />
         <Route path="employee-documents" element={<EmployeeDocuments />} />

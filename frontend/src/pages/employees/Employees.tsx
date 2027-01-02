@@ -76,6 +76,12 @@ const Employees: React.FC = () => {
   const [deletePayId,   setDeletePayId]   = useState<number | null>(null);
   const [payTab,        setPayTab]        = useState<'payslips'|'history'>('payslips');
 
+  // Employee details modal (attendance + salary + advance/loan)
+  const [detailsEmp,    setDetailsEmp]    = useState<any>(null);
+  const [detailsLoading,setDetailsLoading]= useState(false);
+  const [attSummary,    setAttSummary]    = useState<any>(null);
+  const [empLoans,      setEmpLoans]      = useState<any[]>([]);
+
   // Advance payment
   const [advModal,     setAdvModal]     = useState<any>(null);
   const [advAmount,    setAdvAmount]    = useState('');

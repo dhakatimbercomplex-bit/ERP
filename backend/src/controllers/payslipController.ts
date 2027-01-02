@@ -93,11 +93,11 @@ const calcFromAttendance = async (employeeId: number, month: number, year: numbe
 };
 
 /**
- * Overtime formula (standard BD factory):
+ * Overtime formula:
  *   hourlyRate  = basicSalary / daysInMonth / 8
- *   overtimeAmount = hourlyRate × overtimeHours × 2
+ *   overtimeAmount = hourlyRate × overtimeHours
  *
- * 8 = দৈনিক কর্মঘণ্টা, 2 = OT multiplier (double)
+ * 8 = দৈনিক কর্মঘণ্টা
  */
 const calcOvertimeRate = (basicSalary: number, daysInMonth: number): number => {
   if (daysInMonth <= 0) return 0;
@@ -111,12 +111,12 @@ const computeSalary = (params: {
   daysInMonth: number;
   overtimeHours: number;
   eidBonus: number; allowances: number;
-  dailyMealCost: number; deductions: number; loanDeduction: number; weeklyLoanDeduction?: number;
+  dailyMealCost: number; deductions: number; loanDeduction: number; weeklyLoanDeduction?: number; advanceDeduction?: number;
 }) => {
   const { basicSalary, houseRent, medicalAllowance, transportAllowance,
           workingDays, presentDays, absentDays, daysInMonth,
           overtimeHours, eidBonus, allowances,
-          dailyMealCost, deductions, loanDeduction, weeklyLoanDeduction = 0 } = params;
+          dailyMealCost, deductions, loanDeduction, weeklyLoanDeduction = 0, advanceDeduction = 0 } = params;
 
   // Per-day rate based on full calendar days in month
   const totalMonthly = basicSalary + houseRent + medicalAllowance + transportAllowance;
@@ -126,14 +126,14 @@ const computeSalary = (params: {
   const earnedSalary = perDay * presentDays;
   const absentDeduction = perDay * absentDays; // তথ্যের জন্য সংরক্ষিত, মোট কর্তনে যোগ হবে না
 
-  // OT: মূল বেতন ÷ মাসের দিন ÷ ১১ × OT ঘণ্টা × ২ (পূর্ণ সংখ্যা)
+  // OT: মূল বেতন ÷ মাসের দিন ÷ ৮ × OT ঘণ্টা
   const overtimeRate   = calcOvertimeRate(basicSalary, daysInMonth);
-  const overtimeAmount = Math.round(overtimeRate * overtimeHours * 2);
+  const overtimeAmount = Math.round(overtimeRate * overtimeHours);
 
   const mealDeduction = dailyMealCost; // মোট খাবার খরচ সরাসরি
 
   const grossSalary    = earnedSalary + overtimeAmount + eidBonus + allowances;
-  const totalDeductions = mealDeduction + deductions + loanDeduction + weeklyLoanDeduction; // absent ইতিমধ্যে gross-এ reflect হয়েছে
+  const totalDeductions = mealDeduction + deductions + loanDeduction + weeklyLoanDeduction + advanceDeduction; // absent ইতিমধ্যে gross-এ reflect হয়েছে
   const netSalary      = Math.max(0, grossSalary - totalDeductions);
 
   const r = (v: number) => Math.round(v * 100) / 100;
@@ -142,6 +142,7 @@ const computeSalary = (params: {
     overtimeAmount:  r(overtimeAmount),
     absentDeduction: r(absentDeduction),
     mealDeduction:   r(mealDeduction),
+    advanceDeduction: r(advanceDeduction),
     grossSalary:     r(grossSalary),
     totalDeductions: r(totalDeductions),
     netSalary:       r(netSalary),
@@ -207,7 +208,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       basicSalary, houseRent, medicalAllowance, transportAllowance,
       workingDays, presentDays, absentDays, halfDays, lateDays, leaveDays,
       overtimeHours,
-      eidBonus, allowances, deductions, loanDeduction, loanId,
+      eidBonus, allowances, deductions, loanDeduction, loanId, advanceDeduction,
       dailyMealCost, notes, status, paidDate, weeklyLoanDeduction,
     } = req.body;
 
@@ -237,6 +238,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
     const loanDed = Number(loanDeduction)       || 0;
     const weeklyLoanDed = Number(weeklyLoanDeduction || 0);
     const mealCost= Number(dailyMealCost)       || 0;
+    const advanceDed = Number(advanceDeduction) || 0;
     const dInMonth= getDaysInMonth(m, y);
 
     const computed = computeSalary({
@@ -244,7 +246,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       workingDays: wDays, presentDays: pDays, absentDays: aDays, daysInMonth: dInMonth,
       overtimeHours: otHours,
       eidBonus: eid, allowances: allow,
-      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed, weeklyLoanDeduction: weeklyLoanDed,
+      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed, weeklyLoanDeduction: weeklyLoanDed, advanceDeduction: advanceDed,
     });
 
     const payslipNumber = await getNextNumber();
@@ -262,7 +264,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
         overtimeAmount: computed.overtimeAmount,
         eidBonus: eid, allowances: allow,
         mealDeduction: computed.mealDeduction, absentDeduction: computed.absentDeduction,
-        deductions: deduct, loanDeduction: loanDed,
+        deductions: deduct, loanDeduction: loanDed, advanceDeduction: advanceDed,
         loanId: loanId ? Number(loanId) : null,
         grossSalary: computed.grossSalary, totalDeductions: computed.totalDeductions, netSalary: computed.netSalary,
         status: status || 'Draft',
@@ -284,7 +286,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       basicSalary, houseRent, medicalAllowance, transportAllowance,
       workingDays, presentDays, absentDays, halfDays, lateDays, leaveDays,
       overtimeHours,
-      eidBonus, allowances, deductions, loanDeduction, loanId,
+      eidBonus, allowances, deductions, loanDeduction, loanId, advanceDeduction,
       dailyMealCost, notes, status, paidDate, weeklyLoanDeduction,
     } = req.body;
 
@@ -307,6 +309,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
     const deduct   = Number(deductions)          || 0;
     const loanDed  = Number(loanDeduction)       || 0;
     const weeklyLoanDed = Number(weeklyLoanDeduction || 0);
+    const advanceDed = Number(advanceDeduction) || 0;
     const mealCost = Number(dailyMealCost)       || 0;
     const newLoanId= loanId ? Number(loanId) : null;
     const dInMonth = getDaysInMonth(old.month, old.year);
@@ -316,7 +319,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       workingDays: wDays, presentDays: pDays, absentDays: aDays, daysInMonth: dInMonth,
       overtimeHours: otHours,
       eidBonus: eid, allowances: allow,
-      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed, weeklyLoanDeduction: weeklyLoanDed,
+      dailyMealCost: mealCost, deductions: deduct, loanDeduction: loanDed, weeklyLoanDeduction: weeklyLoanDed, advanceDeduction: advanceDed,
     });
 
     const date = paidDate ? new Date(paidDate) : new Date();
@@ -607,11 +610,11 @@ export const getSalarySummary = async (req: AuthRequest, res: Response): Promise
     // Payslip net salary for the requested month/year
     const payslips = await prisma.payslip.findMany({
       where: { month, year },
-      select: { employeeId: true, netSalary: true, loanDeduction: true, workingDays: true },
+      select: { employeeId: true, netSalary: true, loanDeduction: true, advanceDeduction: true, workingDays: true },
     });
-    const psMap = new Map<number, { netSalary: number; loanDeduction: number; workingDays: number }>();
+    const psMap = new Map<number, { netSalary: number; loanDeduction: number; advanceDeduction: number; workingDays: number }>();
     for (const p of payslips) {
-      psMap.set(p.employeeId, { netSalary: p.netSalary, loanDeduction: p.loanDeduction, workingDays: p.workingDays });
+      psMap.set(p.employeeId, { netSalary: p.netSalary, loanDeduction: p.loanDeduction, advanceDeduction: p.advanceDeduction, workingDays: p.workingDays });
     }
 
     const result = employees.map(emp => {
